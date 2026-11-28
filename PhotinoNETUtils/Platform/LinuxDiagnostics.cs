@@ -8,7 +8,7 @@ namespace PhotinoNetUtils.Platform;
 
 /// <summary>
 ///     Logs the Linux facts that decide which integrations can work: the session type (several window
-///     behaviours are Wayland limitations, not bugs) and whether a tray library is installed.
+///     behaviours are Wayland limitations, not bugs) and whether a tray host is installed.
 /// </summary>
 [SupportedOSPlatform("linux")]
 public static class LinuxDiagnostics
@@ -27,9 +27,11 @@ public static class LinuxDiagnostics
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));
 
+        // The icon itself is GTK's status icon, shown by the native layer; the appindicator library
+        // only says whether this desktop has something to show it in.
         Log.Information("Tray support: {Support}", AppIndicatorLibrary is { } library
-            ? $"{library} is available"
-            : "no appindicator library found; the tray icon cannot be shown");
+            ? $"GTK status icon, with {library} present for the desktop"
+            : "GTK status icon; this desktop reports no tray host");
 
         // Native libraries report through GLib's logging; mirror it into the log file as well.
         LinuxGtk.RouteAllLogDomains();

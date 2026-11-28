@@ -1,28 +1,27 @@
+using Photino.NET;
 using PhotinoNetUtils.Platform;
 
 namespace PhotinoNetUtils.Interop;
 
-/// <summary>Picks the tray implementation for the current platform.</summary>
+/// <summary>Builds the tray icon the native layer shows.</summary>
 public static class TrayIconFactory
 {
     /// <summary>
-    ///     True when the Linux toolkit is ready to create a tray icon. Always true elsewhere.
+    ///     True when the toolkit can create a tray icon. The native icon needs a display connection,
+    ///     which exists once the window does, so this no longer waits for anything.
     /// </summary>
-    public static bool IsToolkitReady => !OperatingSystem.IsLinux() || LinuxTrayIcon.IsToolkitReady;
+    public static bool IsToolkitReady => true;
 
     /// <summary>
-    ///     Creates the tray icon. On Linux the returned icon can only be started once GTK has a
-    ///     display connection; check <see cref="IsToolkitReady" /> first there.
+    ///     Creates the tray icon. <see cref="ITrayIcon.Start" /> has to run on the thread that owns the
+    ///     window: the icon reports through that window's message queue.
     /// </summary>
-    /// <param name="appId">Stable application id, used for the Linux indicator.</param>
+    /// <param name="appId">Stable application id; kept for callers that identify themselves.</param>
     /// <param name="tooltip">Hover text and indicator title.</param>
     /// <param name="iconPath">A real <c>.ico</c> (Windows) or <c>.png</c> (Linux) path.</param>
     /// <param name="onOpen">Primary click: show the main window.</param>
     /// <param name="menu">Context menu entries, in display order.</param>
-    /// <param name="fallbackIconName">
-    ///     Theme icon used when <paramref name="iconPath" /> is missing; a standard generic icon when
-    ///     omitted. Linux only.
-    /// </param>
+    /// <param name="fallbackIconName">Unused: the native layer falls back to the generic icon itself.</param>
     public static ITrayIcon Create(
         string appId,
         string tooltip,
@@ -30,11 +29,7 @@ public static class TrayIconFactory
         Action onOpen,
         IReadOnlyList<TrayMenuItem> menu,
         string? fallbackIconName = null) =>
-        OperatingSystem.IsWindows()
-            ? new WindowsTrayIcon(tooltip, iconPath, onOpen, menu)
-            : OperatingSystem.IsLinux() && LinuxDiagnostics.AppIndicatorLibrary is not null
-                ? new LinuxTrayIcon(appId, tooltip, iconPath, onOpen, menu, fallbackIconName)
-                : new NullTrayIcon();
+        new PhotinoTrayIcon(tooltip, iconPath, onOpen, menu);
 
     /// <summary>Creates the standard Open / Settings / Exit tray menu, optionally with a reload action.</summary>
     public static ITrayIcon CreateStandard(
@@ -62,21 +57,7 @@ public static class TrayIconFactory
         return Create(appId, tooltip, iconPath, onOpen, menu, fallbackIconName);
     }
 
-    /// <summary>Starts a tray icon on GTK's UI thread once its display is ready.</summary>
-    public static void StartWhenReady(ITrayIcon tray, Action<Action> runOnMainWindow, Action<bool> onStarted)
-    {
-        if (!OperatingSystem.IsLinux())
-        {
-            onStarted(tray.Start());
-            return;
-        }
-
-        _ = Task.Run(async () =>
-        {
-            for (var attempt = 0; attempt < 100 && !IsToolkitReady; attempt++)
-                await Task.Delay(100);
-
-            runOnMainWindow(() => onStarted(tray.Start()));
-        });
-    }
+    /// <summary>Starts a tray icon on the window's thread.</summary>
+    public static void StartWhenReady(ITrayIcon tray, Action<Action> runOnMainWindow, Action<bool> onStarted) =>
+        runOnMainWindow(() => onStarted(tray.Start()));
 }

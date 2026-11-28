@@ -1,18 +1,23 @@
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using JetBrains.Annotations;
+using Photino.NET;
 using Serilog;
 
 namespace PhotinoNetUtils.Platform;
 
 /// <summary>
-///     Global key combinations that call back while the app runs. It polls the keyboard instead of
-///     registering a hotkey, so it also works when another process owns the foreground window. The
-///     callback decides what the combinations do, which keeps the helper free of any window logic.
+///     Global key combinations that call back while the app runs. Windows registers them with the
+///     native layer, which is what the window's message queue manages; the other platforms poll the
+///     keyboard, which is the only thing they offer without a desktop-specific API.
 /// </summary>
 [PublicAPI]
 public static partial class GlobalHotkey
 {
+    /// <summary>Ids the native registrations use; an app's own hot keys pick their own range.</summary>
+    private const int NativeIdBase = 0x5940;
+
+    private static readonly HashSet<int> NativeIds = [];
     private static readonly Dictionary<string, int> Keys = new(StringComparer.OrdinalIgnoreCase)
     {
         ["ctrl"] = 0x11,
@@ -69,6 +74,35 @@ public static partial class GlobalHotkey
 
         if (!OperatingSystem.IsWindows())
             return;
+
+        // Windows can register the combination itself, which costs no polling; a combination it
+        // refuses (another process owns it, or it names a key this helper cannot express) falls back
+        // to the polling loop below.
+        var native = new List<int>(lines.Length);
+        var registered = true;
+
+        for (var index = 0; index < lines.Length; index++)
+        {
+            var id = NativeIdBase + index;
+
+            if (!PhotinoHotkey.Register(id, lines[index], onPressed))
+            {
+                registered = false;
+                break;
+            }
+
+            native.Add(id);
+        }
+
+        if (registered)
+        {
+            NativeIds.Clear();
+            NativeIds.UnionWith(native);
+            return;
+        }
+
+        foreach (var id in native)
+            PhotinoHotkey.Unregister(id);
 
         var keys = lines.Select(WindowsKeys).OfType<int[]>().ToArray();
         if (keys.Length == 0)
@@ -142,6 +176,11 @@ public static partial class GlobalHotkey
     /// <summary>Stops every running combination.</summary>
     public static void Stop()
     {
+        foreach (var id in NativeIds)
+            PhotinoHotkey.Unregister(id);
+
+        NativeIds.Clear();
+
         _stop?.Cancel();
         _stop?.Dispose();
         _stop = null;
