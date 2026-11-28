@@ -2,7 +2,6 @@ using JetBrains.Annotations;
 using Photino.NET;
 using PhotinoNetUtils.Extensions;
 using PhotinoNetUtils.Messaging;
-using PhotinoNetUtils.Platform;
 using PhotinoNetUtils.Utils;
 using Serilog;
 
@@ -132,33 +131,17 @@ public static class WebViewEvents
 
     private static void ToggleMaximize(PhotinoWindow window)
     {
-        if (OperatingSystem.IsLinux())
-        {
-            Notify("window.state", new WindowStatePayload(LinuxWindow.ToggleMaximize(window.Title)));
-            return;
-        }
-
         var maximized = !window.Maximized;
         window.SetMaximized(maximized);
         Notify("window.state", new WindowStatePayload(maximized));
     }
 
-    private static void BeginDrag(PhotinoWindow window)
-    {
-        if (OperatingSystem.IsWindows())
-            WindowDrag.Begin(window.WindowHandle);
-        else if (OperatingSystem.IsLinux())
-            LinuxWindow.BeginDrag(window.Title);
-    }
+    private static void BeginDrag(PhotinoWindow window) => window.StartDragging();
 
     private static void BeginResize(PhotinoWindow window, NativeContext context)
     {
-        var direction = context.Payload<WindowResizeRequest>()?.Direction ?? "";
-
-        if (OperatingSystem.IsWindows())
-            WindowResize.Begin(window.WindowHandle, direction);
-        else if (OperatingSystem.IsLinux())
-            LinuxWindow.BeginResize(window.Title, direction);
+        if (context.Payload<WindowResizeRequest>()?.Direction is { Length: > 0 } direction)
+            window.StartResizing(direction);
     }
 
     private static Task<NativeResponse?> Run(Action action)
