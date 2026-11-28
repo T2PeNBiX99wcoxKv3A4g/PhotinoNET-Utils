@@ -28,8 +28,18 @@ interface PendingRequest {
 
 const DEFAULT_TIMEOUT_MS = 15_000;
 
-/** The origin the page was served from when it is one of the app's own schemes. */
-const schemeOrigin = typeof location !== "undefined" && location.protocol === "yafm:" ? location.origin : "";
+/**
+ * True when the page is served by the app's own scheme rather than the dev server. Every desktop
+ * shell uses a scheme of its own (yafm, urlcheck, …), so the test is on the protocol family.
+ */
+function isAppScheme(protocol: string): boolean {
+    return protocol !== "" && protocol !== "http:" && protocol !== "https:" && protocol !== "file:";
+}
+
+/** The origin the page was served from when it is one of the app's own schemes, else "". */
+export const schemeOrigin = typeof location !== "undefined" && isAppScheme(location.protocol)
+    ? location.origin
+    : "";
 
 const RPC_PATH = "/rpc/";
 

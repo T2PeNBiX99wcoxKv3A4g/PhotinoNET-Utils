@@ -1,4 +1,4 @@
-import {Native} from "./Native";
+import {Native, schemeOrigin} from "./Native";
 
 /**
  * The binary table block the local server sends. The page copies the bytes once and reads the
@@ -62,8 +62,8 @@ export class DataClient {
 
     /** The data prefix, or an empty string when the host is not available. */
     base(): Promise<string> {
-        if (typeof location !== "undefined" && location.protocol === "yafm:") {
-            return Promise.resolve(`${location.origin}/data`);
+        if (schemeOrigin !== "") {
+            return Promise.resolve(`${schemeOrigin}/data`);
         }
 
         if (!Native.available) return Promise.resolve("");

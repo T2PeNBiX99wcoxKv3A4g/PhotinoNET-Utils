@@ -213,6 +213,10 @@ public sealed class SchemeServer
                 }
 
                 using var response = await _data!.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
+
+                if (!response.IsSuccessStatusCode)
+                    Log.Warning("Scheme data request {Target} answered {Status}", target, (int)response.StatusCode);
+
                 var headers = new StringBuilder();
 
                 foreach (var header in response.Headers)
@@ -263,7 +267,10 @@ public sealed class SchemeServer
             file = _files.GetFileInfo(relative);
 
             if (!file.Exists || file.IsDirectory)
+            {
+                Log.Warning("scheme file {Relative} not found", relative);
                 return Error(404, "Not Found");
+            }
         }
 
         var contentType = _contentTypes.TryGetContentType(relative, out var known) ? known : "application/octet-stream";

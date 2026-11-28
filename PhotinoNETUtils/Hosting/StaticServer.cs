@@ -24,15 +24,17 @@ public sealed class StaticServer : IDisposable
 {
     private readonly WebApplication _application;
     private readonly bool _relativeDataUrl;
+    private readonly string _scheme;
 
     private StaticServer(WebApplication application, Uri address, string token, string? socketPath,
-                         bool relativeDataUrl)
+                         bool relativeDataUrl, string scheme)
     {
         _application = application;
         Address = address;
         Token = token;
         SocketPath = socketPath;
         _relativeDataUrl = relativeDataUrl;
+        _scheme = scheme;
     }
 
     /// <summary>The address Kestrel bound, e.g. <c>http://127.0.0.1:54321</c>.</summary>
@@ -58,7 +60,7 @@ public sealed class StaticServer : IDisposable
     ///     an absolute loopback URL, or a path when <c>relativeDataUrl</c> was asked for.
     /// </summary>
     public string DataUrl =>
-        SocketPath is not null ? "yafm://app/data" :
+        SocketPath is not null ? $"{_scheme}://app/data" :
         _relativeDataUrl ? $"/data/{Token}" :
         $"{BaseUrl}/data/{Token}";
 
@@ -100,6 +102,10 @@ public sealed class StaticServer : IDisposable
     ///     served by a dev server that forwards that path here: the page and its data then share one
     ///     origin, so no CORS is involved and the prefix still works from any page origin.
     /// </param>
+    /// <param name="scheme">
+    ///     The app scheme the page is served from. It only names the prefix a socket-backed server
+    ///     hands out, which is <c>{scheme}://app/data</c>.
+    /// </param>
     public static StaticServer Start(
         string contentRoot,
         Assembly? assembly = null,
@@ -108,7 +114,8 @@ public sealed class StaticServer : IDisposable
         IEnumerable<string>? allowedOrigins = null,
         bool useUnixSocket = true,
         int? port = null,
-        bool relativeDataUrl = false)
+        bool relativeDataUrl = false,
+        string scheme = "yafm")
     {
         var webRoot = Path.Combine(contentRoot, "wwwroot");
         Directory.CreateDirectory(webRoot);
@@ -192,7 +199,7 @@ public sealed class StaticServer : IDisposable
             if (!OperatingSystem.IsWindows())
                 Try.Run(() => File.SetUnixFileMode(socketPath, UnixFileMode.UserRead | UnixFileMode.UserWrite));
 
-            return new(application, new Uri("http://localhost"), token, socketPath, relativeDataUrl);
+            return new(application, new Uri("http://localhost"), token, socketPath, relativeDataUrl, scheme);
         }
 
         var address = application.Services.GetRequiredService<IServer>()
@@ -202,7 +209,7 @@ public sealed class StaticServer : IDisposable
         if (address is null || !Uri.TryCreate(address, UriKind.Absolute, out var uri))
             throw new InvalidOperationException("Kestrel did not report the address it bound.");
 
-        return new(application, uri, token, null, relativeDataUrl);
+        return new(application, uri, token, null, relativeDataUrl, scheme);
     }
 
     /// <summary>A short, unique socket path, or null when it would not fit in a socket address.</summary>
