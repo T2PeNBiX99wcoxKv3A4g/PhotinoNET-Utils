@@ -5,6 +5,11 @@ using JetBrains.Annotations;
 namespace PhotinoNetUtils.Platform;
 
 /// <summary>Starts a native window resize from one of the web-drawn edge handles.</summary>
+/// <remarks>
+///     Photino's own <c>PhotinoWindow.StartResizing</c> does this through the native library on every
+///     platform; an app built on the Rust backend should call that instead. This helper stays
+///     because the stock native library only implements it on Windows.
+/// </remarks>
 [PublicAPI]
 [SupportedOSPlatform("windows")]
 public static partial class WindowResize

@@ -5,6 +5,11 @@ using JetBrains.Annotations;
 namespace PhotinoNetUtils.Platform;
 
 /// <summary>Starts a native window move from the web-drawn title bar.</summary>
+/// <remarks>
+///     Photino's own <c>PhotinoWindow.StartDragging</c> does this through the native library; an app
+///     built on the Rust backend should call that instead. This helper stays because the stock
+///     native library has no drag of its own on Linux.
+/// </remarks>
 [PublicAPI]
 [SupportedOSPlatform("windows")]
 public static partial class WindowDrag

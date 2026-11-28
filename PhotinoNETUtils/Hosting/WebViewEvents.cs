@@ -132,14 +132,6 @@ public static class WebViewEvents
 
     private static void ToggleMaximize(PhotinoWindow window)
     {
-        if (OperatingSystem.IsWindows())
-        {
-            if (window.WindowHandle != IntPtr.Zero)
-                Notify("window.state", new WindowStatePayload(WindowZoom.Toggle(window.WindowHandle)));
-
-            return;
-        }
-
         if (OperatingSystem.IsLinux())
         {
             Notify("window.state", new WindowStatePayload(LinuxWindow.ToggleMaximize(window.Title)));
