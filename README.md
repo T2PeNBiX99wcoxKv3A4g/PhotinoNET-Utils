@@ -18,7 +18,7 @@ helpers the managed side still needs.
 | `Hosting/WebViewEvents`   | Queues events until the page reports `app.ready`, and answers the standard `window.*` commands from the bridge                                                                                                                                                                                                                                 |
 | `Hosting/DataBlock`       | Binary table blocks for list pages, paged by row count, plus `BinaryContent` for images and files with ETag, cache and range headers                                                                                                                                                                                                           |
 | `Hosting/Listing`         | One paged, sorted folder listing served as a binary block (or as text), cached per folder so a scroll does not walk the disk again                                                                                                                                                                                                             |
-| `Interop`                 | `ITrayIcon` / `TrayIconFactory` over `PhotinoTray`, plus the Win32 P/Invoke set the host helpers share                                                                                                                                                                                                                                         |
+| `Interop`                 | `ITrayIcon` / `TrayIconFactory` over `PhotinoTray`, plus the Win32 P/Invoke set the host helpers share (its tray-era members are obsolete)                                                                                                                                                                                                     |
 | `Platform`                | Linux GTK helpers (hide/show/transparency/clipboard/log routing), Linux diagnostics, Hyprland geometry, global hot keys, `StartMenuShortcut`, file links, file visibility and `SystemLauncher` for handing a URL or folder to the system                                                                                                       |
 | `Services/SingleInstance` | Lock-file single-instance guard plus named-pipe argument forwarding                                                                                                                                                                                                                                                                            |
 | `Data/SqliteDatabase`     | SQLite access with readers that never wait, one writer per database file, busy retry for another process and no separate lock file                                                                                                                                                                                                             |
@@ -36,6 +36,19 @@ helpers the managed side still needs.
 | `Extensions`              | Result/exception/string/object helpers                                                                                                                                                                                                                                                                                                         |
 | `UserInterface`           | `@photino-net-utils/bridge`: the `window.external` bridge, binary data client, settings and system helpers, React localization, window chrome and Markdown                                                                                                                                                                                     |
 | `Site`                    | `@photino-net-utils/site`: the landing page and documentation site an app fills with its own text, colours and pages                                                                                                                                                                                                                           |
+
+## Which Photino
+
+This library is built against a **fork** of Photino, not the `Photino.NET` package on nuget.org:
+
+- [`photino.NET`](https://github.com/T2PeNBiX99wcoxKv3A4g/photino.NET) — the managed half.
+- [`photino.Native.rs`](https://github.com/T2PeNBiX99wcoxKv3A4g/photino.Native.rs) — the native ABI
+  it loads, written in Rust.
+
+The package has none of `PhotinoTray`, `PhotinoNotifications`, `PhotinoShortcut`, `PhotinoHotkey`,
+`PhotinoWindow.StartResizing` or a Linux `WindowHandle`, so this library does not compile against it,
+and an app cannot mix the two — both are the same `Photino.NET` assembly. Reference the fork's
+`Photino.NET.dll` (and the matching `Photino.Native` library) instead.
 
 ## Consuming the built artifacts
 
@@ -115,8 +128,10 @@ Both accept `--config <file>` (`-Config` on PowerShell), `--skip-npm` (`-SkipNpm
 
 A `Reference` does not flow package dependencies, so the app still needs:
 
-- `Photino.NET` — the fork this library is built against (`Libs\Photino.NET.dll`), plus the
-  `Photino.Native` library it loads; the tray, notifications, shell links and hot keys live there
+- `Photino.NET` — [the fork](https://github.com/T2PeNBiX99wcoxKv3A4g/photino.NET) this library is
+  built against (`Libs\Photino.NET.dll`), plus [its native library](https://github.com/T2PeNBiX99wcoxKv3A4g/photino.Native.rs);
+  the tray, notifications, shell links and hot keys live there. The NuGet package of the same name is
+  a different build and cannot be substituted.
 - `<GenerateEmbeddedFilesManifest>true</GenerateEmbeddedFilesManifest>`
 - `Microsoft.Extensions.FileProviders.Embedded` — the embedded manifest is generated by that
   package's build targets, and the manifest provider is also used at runtime
@@ -451,8 +466,9 @@ if (OperatingSystem.IsWindows())
     WindowFrame.RemoveTitleBar(window.WindowHandle);
 ```
 
-`WindowDrag` and `WindowResize` are still here for code that calls them directly, but they are only
-the Win32 `WM_NCLBUTTONDOWN` path; `StartDragging` and `StartResizing` supersede them. On Linux the
+`WindowDrag`, `WindowResize` and `LinuxWindow.BeginDrag` / `BeginResize` / `ToggleMaximize` are
+marked obsolete. They are the Win32 `WM_NCLBUTTONDOWN` and GTK `begin_move_drag` paths Photino now
+drives itself, and they still work, so an app that has not migrated keeps building. On Linux the
 compositor does the actual work, which is what makes the move and resize work under Wayland.
 
 ### Resizing on Wayland
