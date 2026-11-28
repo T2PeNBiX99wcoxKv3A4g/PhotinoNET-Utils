@@ -17,26 +17,13 @@
         <PackageTags>photino;desktop;kestrel;tray;serilog</PackageTags>
     </PropertyGroup>
 
-    <!-- The Windows SDK projection is only needed to create toasts that report a click; a build on
-         another OS leaves it out and falls back to Photino's own notification call. -->
+    <!-- Notifications and shortcuts go through the native library, so no Windows projection and no
+         shell-link package are needed here any more. -->
     <PropertyGroup Condition="$([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('win')) Or ('$(RuntimeIdentifier)' == '' And $([System.String]::Copy('$(NETCoreSdkPortableRuntimeIdentifier)').StartsWith('win')))">
-        <DefineConstants>$(DefineConstants);WINDOWS_DESKTOP</DefineConstants>
-        <!-- The Windows projection is only referenced by this build, and every call is behind
-             OperatingSystem.IsWindows(); there is no windows TFM for the analyzer to check. -->
+        <!-- Every call is behind OperatingSystem.IsWindows(); there is no windows TFM for the analyzer
+             to check. -->
         <NoWarn>$(NoWarn);CA1416</NoWarn>
     </PropertyGroup>
-
-    <ItemGroup Condition="$([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('win')) Or ('$(RuntimeIdentifier)' == '' And $([System.String]::Copy('$(NETCoreSdkPortableRuntimeIdentifier)').StartsWith('win')))">
-        <PackageDownload Include="Microsoft.Windows.SDK.NET.Ref" Version="[10.0.28000.87]"/>
-        <Reference Include="Microsoft.Windows.SDK.NET">
-            <HintPath>$(NuGetPackageRoot)microsoft.windows.sdk.net.ref\10.0.28000.87\lib\net9.0\Microsoft.Windows.SDK.NET.dll</HintPath>
-            <Private>false</Private>
-        </Reference>
-        <Reference Include="WinRT.Runtime">
-            <HintPath>$(NuGetPackageRoot)microsoft.windows.sdk.net.ref\10.0.28000.87\lib\net9.0\WinRT.Runtime.dll</HintPath>
-            <Private>false</Private>
-        </Reference>
-    </ItemGroup>
 
     <ItemGroup>
         <ProjectReference Include="..\PhotinoNETUtils.Generators\PhotinoNETUtils.Generators.csproj"
@@ -65,7 +52,6 @@
         <Reference Include="Photino.NET">
             <HintPath>Libs\Photino.NET.dll</HintPath>
         </Reference>
-        <PackageReference Include="securifybv.ShellLink" Version="0.1.0"/>
         <PackageReference Include="Serilog" Version="4.4.0"/>
         <PackageReference Include="Serilog.Sinks.Console" Version="6.1.1"/>
         <PackageReference Include="Serilog.Sinks.File" Version="7.0.0"/>

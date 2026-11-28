@@ -1,5 +1,6 @@
 using System.Runtime.Versioning;
 using JetBrains.Annotations;
+using Photino.NET;
 using PhotinoNetUtils.Extensions;
 using PhotinoNetUtils.Utils;
 using Serilog;
@@ -41,8 +42,8 @@ public static class StartMenuShortcut
             var link = ShortcutPath(windowTitle);
             var exists = File.Exists(link);
 
-            var current = exists ? WindowsShortcut.ReadTarget(link) : null;
-            var appUserModelId = exists ? WindowsShortcut.ReadAppUserModelId(link) : null;
+            var current = exists ? PhotinoShortcut.ReadTarget(link) : null;
+            var appUserModelId = exists ? PhotinoShortcut.ReadAppUserModelId(link) : null;
 
             // The AppUserModelID is checked as well as the target: a shortcut written by an older
             // build could still point at the right executable and carry no id, which leaves the
@@ -54,7 +55,7 @@ public static class StartMenuShortcut
             Log.Information("Repointing the Start Menu shortcut from {Old} ({OldId}) to {New} ({NewId})",
                 current ?? "(missing)", appUserModelId ?? "(no AppUserModelID)", executablePath, windowTitle);
 
-            WindowsShortcut.Create(link, executablePath, "", Path.GetDirectoryName(executablePath) ?? "",
+            PhotinoShortcut.Create(link, executablePath, "", Path.GetDirectoryName(executablePath) ?? "",
                 windowTitle, windowTitle);
         }).OnFailure(ex => Log.Warning(ex, "Failed to refresh the Start Menu shortcut for {Title}", windowTitle));
     }

@@ -5,8 +5,8 @@ using Serilog;
 namespace PhotinoNetUtils.Notifications;
 
 /// <summary>
-///     Shows the operating system's own notification: a Windows toast or <c>notify-send</c> on Linux,
-///     created by this library rather than Photino so a click can be reported back.
+///     Shows the operating system's own notification through Photino, which reports a click back
+///     (a Windows toast, or the desktop's notification service on Linux).
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -38,6 +38,7 @@ public static class NotificationService
     private static readonly Dictionary<string, PendingNotification> Pending = new(StringComparer.Ordinal);
 
     private static TimeSpan _debounce = TimeSpan.FromSeconds(15);
+    private static PhotinoWindow? _window;
     private static string? _appId;
 
     /// <summary>How long the same key is ignored after it was shown. Defaults to 15 seconds.</summary>
@@ -59,20 +60,14 @@ public static class NotificationService
     ///     Takes the id Windows attributes notifications to from <paramref name="window" /> and sends
     ///     whatever waited for it. Call this once the native window exists.
     /// </summary>
-    public static void Attach(PhotinoWindow window) =>
-        Attach(window.NotificationRegistrationId is { Length: > 0 } id ? id : window.Title);
-
-    /// <summary>
-    ///     Starts delivering with an explicit app id and sends whatever waited for it. The
-    ///     <see cref="PhotinoWindow" /> overload reads the id from the window instead.
-    /// </summary>
-    public static void Attach(string appId)
+    public static void Attach(PhotinoWindow window)
     {
         PendingNotification[] queued;
 
         lock (Gate)
         {
-            _appId = appId;
+            _window = window;
+            _appId = window.NotificationRegistrationId is { Length: > 0 } id ? id : window.Title;
             queued = [.. Pending.Values];
             Pending.Clear();
         }
@@ -81,11 +76,22 @@ public static class NotificationService
             Send(notification.Title, notification.Message, notification.Options);
     }
 
+    /// <summary>
+    ///     Records the id but keeps waiting for a window: the platform shows the notification through
+    ///     it. The <see cref="PhotinoWindow" /> overload is the one to use.
+    /// </summary>
+    public static void Attach(string appId)
+    {
+        lock (Gate)
+            _appId = appId;
+    }
+
     /// <summary>Stops delivering; notifications raised after this, or still waiting, are dropped.</summary>
     public static void Detach()
     {
         lock (Gate)
         {
+            _window = null;
             _appId = null;
             Pending.Clear();
         }
@@ -126,7 +132,7 @@ public static class NotificationService
             Last[key] = now;
             Prune(now);
 
-            if (_appId is null)
+            if (_window is null)
             {
                 Pending[key] = new(title, message, options);
                 TrimPending();
@@ -149,20 +155,34 @@ public static class NotificationService
 
     private static void Send(string title, string message, NotificationOptions? options)
     {
-        var appId = _appId ?? "";
+        var window = _window;
+
+        if (window is null)
+            return;
+
+        var action = options?.Action ?? "";
+
+        var notification = new PhotinoNotification
+        {
+            Title = title,
+            Body = message,
+            Action = action,
+            ButtonText = options?.ButtonText,
+            ImagePath = options?.ImagePath,
+            Attribution = options?.Attribution,
+            Activated = clicked => Clicked(string.IsNullOrEmpty(clicked) ? action : clicked)
+        };
 
         try
         {
-            if (OperatingSystem.IsWindows())
-                WindowsToast.TryShow(appId, title, message, options, Clicked);
-            else if (OperatingSystem.IsLinux())
-                LinuxToast.Show(appId, title, message, options, Clicked);
+            // The platform shows it through the window, which is also the app id it is attributed to.
+            if (!window.SendNotification(notification))
+                Log.Debug("The notification was not shown: {Title}", title);
         }
         catch (Exception ex)
         {
-            // The Windows projection is an app dependency; without it the toast types cannot load.
             // A missing notification must never take the caller down.
-            Log.Warning(ex, "Could not show a notification; is the Windows SDK projection next to the app?");
+            Log.Warning(ex, "Could not show a notification");
         }
     }
 

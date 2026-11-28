@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Runtime.Versioning;
 using JetBrains.Annotations;
+using Photino.NET;
 using PhotinoNetUtils.Extensions;
 using PhotinoNetUtils.Utils;
 using Serilog;
@@ -83,7 +84,7 @@ public sealed class StartupRegistration
     }
 
     [SupportedOSPlatform("windows")]
-    private static string? WindowsTarget(string linkPath) => WindowsShortcut.ReadTarget(linkPath);
+    private static string? WindowsTarget(string linkPath) => PhotinoShortcut.ReadTarget(linkPath);
 
     private static string? LinuxTarget(string entryPath)
     {
@@ -132,7 +133,7 @@ public sealed class StartupRegistration
         if (OperatingSystem.IsLinux())
             WriteDesktopEntry(executable);
         else if (OperatingSystem.IsWindows())
-            WindowsShortcut.Create(EntryPath, executable, _arguments, Path.GetDirectoryName(executable) ?? "",
+            PhotinoShortcut.Create(EntryPath, executable, _arguments, Path.GetDirectoryName(executable) ?? "",
                 _entryName);
 
         DeleteLegacyEntry();
