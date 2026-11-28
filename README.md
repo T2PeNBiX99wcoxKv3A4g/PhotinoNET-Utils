@@ -130,6 +130,56 @@ var appUrl = $"{server.BaseUrl}/index.html?v={buildToken}";
 The content root is owned by the app, so Kestrel never writes `wwwroot` next to the executable.
 Embedded files are read from the entry assembly under `Resources/wwwroot`.
 
+### Scheme server
+
+`SchemeServer` answers the app's own scheme without a port or a token in the address:
+
+```csharp
+manager.Scheme = SchemeServer.Create(DataDirectory, typeof(AppServer).Assembly)
+    .ForwardData(server);
+
+window.RegisterResourceHandler("yafm", (sender, requestId, method, url, headers, body) =>
+    manager.Scheme!.Handle(sender, requestId, method, url, headers, body));
+```
+
+A call to `/rpc/<type>` and a forward to `/data/…` run on a worker thread and answer through
+`PhotinoWindow.ReplyResource`, so a slow handler never holds the thread the page asked on. A file on
+disk is returned as a path and streamed by the native layer, a data response larger than 4 MB is
+spooled to a temporary file first, and spool files older than an hour are swept when the directory
+is next used.
+
+### Debug transport
+
+A debug build loads the page from the Vite dev server, so the data routes are reached over http.
+Point the dev server at the local server and hand the page a path instead of a URL:
+
+```ts
+// vite.config.ts
+server: {
+    proxy: {"/data": "http://127.0.0.1:3101"},
+},
+```
+
+```csharp
+var server = StaticServer.Start(
+    DataDirectory, assembly, "Resources/wwwroot", MapRoutes,
+#if DEBUG
+    [],                                  // no extra origin: the proxy makes it same-origin
+    useUnixSocket: false,
+    port: 3101,                          // what the proxy above points at
+    relativeDataUrl: true                // "/data/<token>", resolved against the page
+#else
+    [],
+    useUnixSocket: true
+#endif
+);
+```
+
+The page then fetches `/data/<token>/…` on its own origin in both builds: no CORS, no preflight, and
+a request shows up in the devtools network tab instead of an opaque bridge call. Calls still travel
+over the web-message bridge in a debug build, because that is also the channel the host pushes
+events on; a release build answers them on the scheme.
+
 ### Web view cache and events
 
 ```csharp

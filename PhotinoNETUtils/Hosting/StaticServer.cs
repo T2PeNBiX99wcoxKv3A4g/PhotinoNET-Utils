@@ -17,19 +17,22 @@ namespace PhotinoNetUtils.Hosting;
 ///     The local Kestrel instance that serves the built interface to a Photino web view. It listens
 ///     on a Unix domain socket by default: a path in the user's temp folder instead of a port, so no
 ///     TCP listener exists for another program to find, scan or firewall. A debug build asks for a
-///     loopback port instead, because the Vite dev server has to reach the same routes over http.
+///     loopback port instead, because the Vite dev server forwards the data routes to it.
 /// </summary>
 [PublicAPI]
 public sealed class StaticServer : IDisposable
 {
     private readonly WebApplication _application;
+    private readonly bool _relativeDataUrl;
 
-    private StaticServer(WebApplication application, Uri address, string token, string? socketPath)
+    private StaticServer(WebApplication application, Uri address, string token, string? socketPath,
+                         bool relativeDataUrl)
     {
         _application = application;
         Address = address;
         Token = token;
         SocketPath = socketPath;
+        _relativeDataUrl = relativeDataUrl;
     }
 
     /// <summary>The address Kestrel bound, e.g. <c>http://127.0.0.1:54321</c>.</summary>
@@ -50,8 +53,14 @@ public sealed class StaticServer : IDisposable
     /// </summary>
     public string Token { get; }
 
-    /// <summary>The prefix the page uses for everything <c>map</c> registered.</summary>
-    public string DataUrl => SocketPath is null ? $"{BaseUrl}/data/{Token}" : "yafm://app/data";
+    /// <summary>
+    ///     The prefix the page uses for everything <c>map</c> registered. It is the app's own scheme,
+    ///     an absolute loopback URL, or a path when <c>relativeDataUrl</c> was asked for.
+    /// </summary>
+    public string DataUrl =>
+        SocketPath is not null ? "yafm://app/data" :
+        _relativeDataUrl ? $"/data/{Token}" :
+        $"{BaseUrl}/data/{Token}";
 
     public void Dispose()
     {
@@ -82,13 +91,24 @@ public sealed class StaticServer : IDisposable
     ///     Listen on a Unix domain socket instead of a loopback port. Falls back to a port when the
     ///     path would be too long for the platform's socket address.
     /// </param>
+    /// <param name="port">
+    ///     The loopback port to use instead of a free one. A dev server has to know where to forward,
+    ///     so a build that talks to one fixes it.
+    /// </param>
+    /// <param name="relativeDataUrl">
+    ///     Hand the page <c>/data/&lt;token&gt;</c> instead of an absolute URL. Use it when the page is
+    ///     served by a dev server that forwards that path here: the page and its data then share one
+    ///     origin, so no CORS is involved and the prefix still works from any page origin.
+    /// </param>
     public static StaticServer Start(
         string contentRoot,
         Assembly? assembly = null,
         string embeddedResourcePath = "Resources/wwwroot",
         Action<WebApplication, string>? map = null,
         IEnumerable<string>? allowedOrigins = null,
-        bool useUnixSocket = true)
+        bool useUnixSocket = true,
+        int? port = null,
+        bool relativeDataUrl = false)
     {
         var webRoot = Path.Combine(contentRoot, "wwwroot");
         Directory.CreateDirectory(webRoot);
@@ -114,8 +134,9 @@ public sealed class StaticServer : IDisposable
         }
         else
         {
-            // Port 0 asks the OS for a free port. The real one is read back after StartAsync below.
-            builder.WebHost.UseUrls("http://127.0.0.1:0");
+            // A fixed port is what a dev server's proxy points at; 0 asks the OS for a free one and
+            // the real one is read back after StartAsync below.
+            builder.WebHost.UseUrls($"http://127.0.0.1:{port?.ToString() ?? "0"}");
         }
 
         var origins = allowedOrigins?.ToArray() ?? [];
@@ -159,7 +180,7 @@ public sealed class StaticServer : IDisposable
             if (!OperatingSystem.IsWindows())
                 Try.Run(() => File.SetUnixFileMode(socketPath, UnixFileMode.UserRead | UnixFileMode.UserWrite));
 
-            return new(application, new Uri("http://localhost"), token, socketPath);
+            return new(application, new Uri("http://localhost"), token, socketPath, relativeDataUrl);
         }
 
         var address = application.Services.GetRequiredService<IServer>()
@@ -169,7 +190,7 @@ public sealed class StaticServer : IDisposable
         if (address is null || !Uri.TryCreate(address, UriKind.Absolute, out var uri))
             throw new InvalidOperationException("Kestrel did not report the address it bound.");
 
-        return new(application, uri, token, null);
+        return new(application, uri, token, null, relativeDataUrl);
     }
 
     /// <summary>A short, unique socket path, or null when it would not fit in a socket address.</summary>
