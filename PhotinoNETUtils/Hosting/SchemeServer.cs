@@ -25,6 +25,12 @@ namespace PhotinoNetUtils.Hosting;
 [PublicAPI]
 public sealed class SchemeServer
 {
+    /// <summary>
+    ///     A data response larger than this is written to a temporary file and streamed from there,
+    ///     so a large download never sits in this process's heap.
+    /// </summary>
+    private const long SpoolThreshold = 4 * 1024 * 1024;
+
     private readonly IFileProvider _files;
     private readonly FileExtensionContentTypeProvider _contentTypes = new();
     private PhotinoWindow? _window;
@@ -207,7 +213,6 @@ public sealed class SchemeServer
                 }
 
                 using var response = await _data!.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
-                var bytes = await response.Content.ReadAsByteArrayAsync();
                 var headers = new StringBuilder();
 
                 foreach (var header in response.Headers)
@@ -216,9 +221,33 @@ public sealed class SchemeServer
                 foreach (var header in response.Content.Headers)
                     headers.Append(header.Key).Append(": ").AppendJoin(", ", header.Value).Append("\r\n");
 
+                var status = (int)response.StatusCode;
+
+                // A big answer is spooled to a file and streamed by the native layer; only what fits
+                // comfortably in memory is read here.
+                if (response.Content.Headers.ContentLength is { } length && length > SpoolThreshold)
+                {
+                    var spool = CreateSpool();
+
+                    await using (var file = new FileStream(spool, FileMode.CreateNew, FileAccess.Write,
+                                                           FileShare.Read))
+                        await response.Content.CopyToAsync(file);
+
+                    Reply(requestId, new PhotinoResourceResponse
+                    {
+                        StatusCode = status,
+                        Headers = headers.ToString(),
+                        FilePath = spool
+                    });
+
+                    return;
+                }
+
+                var bytes = await response.Content.ReadAsByteArrayAsync();
+
                 Reply(requestId, new PhotinoResourceResponse
                 {
-                    StatusCode = (int)response.StatusCode,
+                    StatusCode = status,
                     Headers = headers.ToString(),
                     Body = new MemoryStream(bytes)
                 });
@@ -294,6 +323,33 @@ public sealed class SchemeServer
         {
             Log.Warning(ex, "Could not answer scheme request {Request}", requestId);
         }
+    }
+
+    /// <summary>
+    ///     A new file for a spooled answer. Files from earlier runs are swept when the directory is
+    ///     first used: the browser streams a spool only while its request is alive.
+    /// </summary>
+    private static string CreateSpool()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "yafm-scheme");
+        Directory.CreateDirectory(directory);
+
+        var stale = DateTime.UtcNow - TimeSpan.FromHours(1);
+
+        foreach (var file in Directory.EnumerateFiles(directory, "*.bin"))
+        {
+            try
+            {
+                if (System.IO.File.GetLastWriteTimeUtc(file) < stale)
+                    System.IO.File.Delete(file);
+            }
+            catch (IOException)
+            {
+                // Another process is still streaming it.
+            }
+        }
+
+        return Path.Combine(directory, $"{Guid.NewGuid():N}.bin");
     }
 
     private static PhotinoResourceResponse Error(int status, string reason) =>
