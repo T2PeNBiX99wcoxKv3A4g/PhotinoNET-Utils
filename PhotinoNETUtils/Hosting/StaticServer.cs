@@ -171,7 +171,19 @@ public sealed class StaticServer : IDisposable
         // it exists and everything else still falls through to the built interface.
         map?.Invoke(application, token);
 
-        application.StartAsync().GetAwaiter().GetResult();
+        try
+        {
+            application.StartAsync().GetAwaiter().GetResult();
+        }
+        catch (IOException ex) when (port is not null)
+        {
+            // The usual cause is a second instance of the app, or another program on that port. The
+            // bare socket error names neither, and a fixed port is the one a dev server points at.
+            Try.Run(() => application.DisposeAsync().AsTask().GetAwaiter().GetResult());
+
+            throw new InvalidOperationException(
+                $"Port {port} is already in use; another instance may be running.", ex);
+        }
 
         if (socketPath is { Length: > 0 })
         {

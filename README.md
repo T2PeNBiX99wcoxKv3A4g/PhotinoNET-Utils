@@ -176,9 +176,11 @@ var server = StaticServer.Start(
 ```
 
 The page then fetches `/data/<token>/…` on its own origin in both builds: no CORS, no preflight, and
-a request shows up in the devtools network tab instead of an opaque bridge call. Calls still travel
-over the web-message bridge in a debug build, because that is also the channel the host pushes
-events on; a release build answers them on the scheme.
+a request shows up in the devtools network tab instead of an opaque bridge call. A fixed port is the
+one thing that can collide, so a second instance fails with `Port <n> is already in use` rather than
+a bare socket error; move it with whatever variable your app reads and point the proxy at the same
+value. Calls still travel over the web-message bridge in a debug build, because that is also the
+channel the host pushes events on; a release build answers them on the scheme.
 
 ### Web view cache and events
 
