@@ -1,5 +1,30 @@
 # Changelog
 
+## [0.48.0](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/compare/v0.47.0..v0.48.0) - 2026-11-28
+
+### ⛰️  Features
+
+- A debug build can share one origin with its dev server - ([816b31d](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/816b31df111125e084d4d6d740d55825030722de))
+
+### 🐛 Bug Fixes
+
+- *(build)* Resolve targets from the repository, and skip by hash everywhere - ([a3e8393](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/a3e8393dea6b81a3e0da3fc7fbd992170ed7319e))
+- Name the port when a fixed one is already taken - ([3c7cfcc](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/3c7cfcc5aeafe82eaa8db26a52710d0f0321acbd))
+- Spool a body of unknown length once it grows, and large embedded files - ([0789d52](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/0789d52d193a474718365a61d59116362894a195))
+
+### ⚡ Performance
+
+- Spool large data answers to a file and stream them - ([5d33c5d](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/5d33c5d0ba4f74c63d7c50b316a689793205ff52))
+
+### Action
+
+- Update version and update `CHANGELOG.md` - ([df9424f](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/df9424fdc94c09dd784d304fdcd1fefc4d546573))
+
+### Build
+
+- *(libs)* Refresh the vendored Photino.NET - ([0484efd](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/0484efd5d43b7952f1d3e233f2d254c436e5fcf6))
+
+
 ## [0.47.0](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/compare/v0.46.2..v0.47.0) - 2026-11-28
 
 ### ⛰️  Features
