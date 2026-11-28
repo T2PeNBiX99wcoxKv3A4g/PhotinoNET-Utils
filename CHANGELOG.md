@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.47.0](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/compare/v0.46.2..v0.47.0) - 2026-11-28
+
+### ⛰️  Features
+
+- Answer scheme calls off the browser's thread, and stream files - ([0e0357e](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/0e0357e92653a0adc4d9dfc17a748d37a16a8f98))
+
+### Action
+
+- Update version and update `CHANGELOG.md` - ([a736994](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/a736994b2d7776e405b940960f0a9801187a4181))
+
+
 ## [0.46.2](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/compare/v0.46.1..v0.46.2) - 2026-11-28
 
 ### 🚜 Refactor
