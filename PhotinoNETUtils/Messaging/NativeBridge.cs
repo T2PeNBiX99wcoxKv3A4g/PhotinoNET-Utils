@@ -35,7 +35,27 @@ public static class NativeBridge
     public static void Initialize(JsonSerializerContext context) => NativeJson.Use(context);
 
     public static Task HandleMessageAsync(PhotinoWindow? window, string rawMessage) =>
-        Task.Run(() => HandleCoreAsync(window, rawMessage));
+        Task.Run(async () =>
+        {
+            var response = await ProcessAsync(window, rawMessage);
+
+            if (response is not null)
+                Send(window, response);
+        });
+
+    /// <summary>
+    ///     Handles one request and returns the envelope to answer with instead of sending it through
+    ///     the window. The scheme transport answers the request that asked, so its reply is the body.
+    /// </summary>
+    public static async Task<string?> HandleAndReplyAsync(PhotinoWindow? window, string rawMessage)
+    {
+        // Handlers run on the calling thread until their first await. That matters: the window
+        // commands (minimize, drag, close) go through PhotinoWindow.Invoke, which would wait for a UI
+        // thread that is itself blocked waiting for this reply.
+        var response = await ProcessAsync(window, rawMessage);
+
+        return response is null ? null : NativeJson.Serialize(response);
+    }
 
     /// <summary>Serializes an unsolicited push for <c>window.SendWebMessage(...)</c>.</summary>
     public static string SerializeEvent(string type, object? data = null) =>
@@ -59,7 +79,8 @@ public static class NativeBridge
         return new Subscription(() => MessageReceived -= callback);
     }
 
-    private static async Task HandleCoreAsync(PhotinoWindow? window, string rawMessage)
+    /// <summary>Parses one message, raises the handlers, and builds the answer it deserves.</summary>
+    private static async Task<NativeResponse?> ProcessAsync(PhotinoWindow? window, string rawMessage)
     {
         NativeRequest? request;
         try
@@ -69,34 +90,31 @@ public static class NativeBridge
         catch (JsonException ex)
         {
             Log.Warning(ex, "Invalid JSON received");
-            Send(window, NativeResponse.Failure(null, "error", "error.invalidJson"));
-            return;
+            return NativeResponse.Failure(null, "error", "error.invalidJson");
         }
 
         if (request?.Type is null or "")
-            return;
+            return null;
 
         // Bodies can carry credentials (a sign-in password, a session cookie), so only the type and the
         // size are logged; that is enough to follow a conversation.
         Log.Debug("<< {Type} ({Length} bytes)", request.Type, rawMessage.Length);
 
         var context = new NativeContext(window, request);
+        NativeResponse? response = null;
 
-        (await Try.Run(async () =>
-        {
-            var response = await RaiseAsync(context);
-
-            if (response is not null)
-                Send(window, response);
-            else if (context.WantsReply)
-                Send(window, context.Fail($"{request.Type}.result", "error.unsupported"));
-        })).OnFailure(ex =>
+        (await Try.Run(async () => response = await RaiseAsync(context))).OnFailure(ex =>
         {
             Log.Error(ex, "Handler for {Type} failed", request.Type);
 
             if (context.WantsReply)
-                Send(window, context.Fail($"{request.Type}.result", ex.Message));
+                response = context.Fail($"{request.Type}.result", ex.Message);
         });
+
+        if (response is not null)
+            return response;
+
+        return context.WantsReply ? context.Fail($"{request.Type}.result", "error.unsupported") : null;
     }
 
     private static async Task<NativeResponse?> RaiseAsync(NativeContext context)

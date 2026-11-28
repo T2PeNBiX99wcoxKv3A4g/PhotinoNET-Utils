@@ -49,7 +49,8 @@ export interface DataClientOptions {
 
 /**
  * A client for the local server's data plane: binary blocks for lists and raw bytes for images and
- * other files. The base URL is asked once through the bridge and kept for the life of the page.
+ * other files. On the app's own scheme the base is the origin the page was served from, so nothing
+ * has to be asked for; over http it is read once through the bridge and kept for the life of the page.
  */
 export class DataClient {
     private baseTask: Promise<string> | null = null;
@@ -59,8 +60,12 @@ export class DataClient {
         this.options = options;
     }
 
-    /** The local server's prefix, or an empty string when the host is not available. */
+    /** The data prefix, or an empty string when the host is not available. */
     base(): Promise<string> {
+        if (typeof location !== "undefined" && location.protocol === "yafm:") {
+            return Promise.resolve(`${location.origin}/data`);
+        }
+
         if (!Native.available) return Promise.resolve("");
 
         this.baseTask ??= Native.request<Record<string, unknown> | null>(this.options.baseMessage).then(

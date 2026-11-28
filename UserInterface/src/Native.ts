@@ -28,6 +28,11 @@ interface PendingRequest {
 
 const DEFAULT_TIMEOUT_MS = 15_000;
 
+/** The origin the page was served from when it is one of the app's own schemes. */
+const schemeOrigin = typeof location !== "undefined" && location.protocol === "yafm:" ? location.origin : "";
+
+const RPC_PATH = "/rpc/";
+
 const handlers = new Set<NativeMessageHandler>();
 const pendingRequests = new Map<string, PendingRequest>();
 
@@ -37,6 +42,11 @@ let heartbeatTimer: ReturnType<typeof setInterval> | undefined;
 
 function hasBridge(): boolean {
     return typeof window !== "undefined" && typeof window.external?.sendMessage === "function";
+}
+
+/** True when the page is served from the app's scheme, so calls travel as requests to it. */
+function hasScheme(): boolean {
+    return schemeOrigin !== "";
 }
 
 /**
@@ -105,11 +115,24 @@ function startHeartbeat(): void {
 export const Native = {
     /** True when running inside the Photino desktop shell (false in a plain browser). */
     get available(): boolean {
-        return hasBridge();
+        return hasBridge() || hasScheme();
     },
 
     /** Fire-and-forget message to C#. */
     send(message: Record<string, unknown> & { type: string }): void {
+        if (hasScheme()) {
+            // The answer is not read; only the fact that the host was told matters.
+            void fetch(`${schemeOrigin}${RPC_PATH}${encodeURIComponent(message.type)}`, {
+                method: "POST",
+                headers: {"Content-Type": "application/json"},
+                body: JSON.stringify(message),
+                keepalive: true,
+            }).catch((error) => writeLog("debug", "Dropped message", {type: message.type, error}, "native"));
+
+            if (message.type === "app.ready") startHeartbeat();
+            return;
+        }
+
         if (!hasBridge()) {
             writeLog("debug", "Bridge unavailable, dropping message", {type: message.type}, "native");
             return;
@@ -121,7 +144,39 @@ export const Native = {
     },
 
     /** Sends a message and resolves with the C# reply's `data` field. */
-    request<T = unknown>(type: string, payload?: unknown, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<T> {
+    async request<T = unknown>(type: string, payload?: unknown, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<T> {
+        if (hasScheme()) {
+            const controller = new AbortController();
+            const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+
+            try {
+                const response = await fetch(`${schemeOrigin}${RPC_PATH}${encodeURIComponent(type)}`, {
+                    method: "POST",
+                    headers: {"Content-Type": "application/json"},
+                    body: JSON.stringify({type, id: `req-${++requestSequence}-${Date.now()}`, payload}),
+                    signal: controller.signal,
+                });
+
+                if (!response.ok) throw new Error(`Native request '${type}' failed (${response.status}).`);
+
+                const message = (await response.json()) as NativeMessage;
+
+                if (message.ok === false) {
+                    throw new Error(typeof message.error === "string" ? message.error : "Native request failed.");
+                }
+
+                return message.data as T;
+            } catch (error) {
+                if (error instanceof Error && error.name === "AbortError") {
+                    throw new Error(`Native request '${type}' timed out after ${timeoutMs}ms.`);
+                }
+
+                throw error;
+            } finally {
+                clearTimeout(timeoutId);
+            }
+        }
+
         if (!hasBridge()) {
             return Promise.reject(new Error("Native bridge is not available."));
         }
