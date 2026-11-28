@@ -92,6 +92,12 @@ and the npm packages from the app's `UserInterface/package.json` (and `Site/pack
 `build-and-copy` builds the DLL, both tarballs and the CodeGen binaries, copies them into the
 configured consumers, updates the dependency paths, and refreshes their `node_modules`.
 
+The `Photino.NET.dll` beside them is not this repository's product: `photino.NET` has its own
+`build-and-copy`, and its config has to list `../PhotinoNETUtils/PhotinoNETUtils` as a target,
+otherwise this library keeps compiling against the copy in its `Libs` and never sees a new one. The
+native library is not needed here — this project is a class library, and each app copies
+`Photino.Native.dll` / `.so` from its own `Libs` beside its executable, where `Photino.NET` loads it.
+
 Create the local config from the example (it contains machine-specific paths, so it is git-ignored):
 
 ```bash
