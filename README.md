@@ -24,7 +24,7 @@ plain class library (`net11.0`) plus a small npm package for the front-end bridg
 | `AppIcon`                 | Extracts the platform icon (`icon.ico` / `icon.png`) from embedded resources                                                                                                                                                                                                                                                                   |
 | `AppPaths`                | Per-user settings, local data and log folders, created on demand                                                                                                                                                                                                                                                                               |
 | `Localization`            | Embedded `<prefix><locale>.jsonc` UI strings, merged over the language and the default locale, answered over the bridge as `i18n.get`                                                                                                                                                                                                          |
-| `Notifications`           | OS notifications implemented directly: a Windows SDK toast on Windows, `notify-send` on Linux; both report the click and queue until the window exists, with per-key debounce                                                                                                                                                                  |
+| `Notifications`           | Moved to `Photino.NET`: `PhotinoNotifications` shows a native toast with the click an action reports, queues until an application id is known, and debounces per key                                                                                                                                                                |
 | `Utils`                   | `Result<T>`, `Try`, `[Singleton]` and `SingletonRegistry` (`Singleton<T>` is obsolete)                                                                                                                                                                                                                                                         |
 | `Extensions`              | Result/exception/string/object helpers                                                                                                                                                                                                                                                                                                         |
 | `UserInterface`           | `@photino-net-utils/bridge`: the shared `window.external` TypeScript bridge plus the React localization (`LocalizationProvider`, `useTranslation`, `useLocale`) matching `PhotinoNetUtils.Localization`                                                                                                                                        |
@@ -233,98 +233,33 @@ window is being created.
 
 ### Notifications
 
+Notifications live in `Photino.NET` itself, because the native layer is what shows them:
+
 ```csharp
-using PhotinoNetUtils.Notifications;
+using Photino.NET;
 
-// The id Windows attributes the toast to; the Start Menu shortcut carries the same one.
-window.SetNotificationRegistrationId("MyApp");
+// The id Windows attributes them to; the Start Menu shortcut carries the same one. A window does
+// not have to exist: set it once at startup, or let Attach read it from the window.
+PhotinoNotifications.AppId = "MyApp";
 
-// Once the native window exists (for example in its WindowCreated handler):
-NotificationService.Attach(window);
-
-// From any thread, at any time; the last argument is what a click hands back:
-NotificationService.Notify("auth.expired", "Session expired", "Sign in again.", "account");
-
-// Or with the pieces the platform supports on top of a title and a message:
-NotificationService.Notify("auth.expired", "Session expired", "Sign in again.", new NotificationOptions
+PhotinoNotifications.Notify("Session expired", "Sign in again.", new PhotinoNotificationOptions
 {
-    Action = "account",
-    Attribution = "MyApp",
-    ImagePath = @"C:\path\to\icon.png",
-    ButtonText = "Open account"
+    Action = "account",              // what a click hands back
+    Attribution = "MyApp",           // small line under the text (Windows)
+    ImagePath = @"C:\path\icon.png",
+    ButtonText = "Open account"      // a button that reports the same action (Windows)
 });
 
-// The click comes back with the action:
-NotificationService.Activated += action => Open(action);
+PhotinoNotifications.Activated += action => Open(action);
 ```
 
-A notification raised before `Attach` waits and is delivered as soon as the window exists, so a
-background service can announce a startup failure. Repeats of the same key are suppressed for
-15 seconds; change `NotificationService.Debounce` to taste. Call `NotificationService.Detach()` when
-the app exits.
+A notification raised before an application id is known waits and is delivered as soon as one is
+set (or `PhotinoNotifications.Attach(window)` runs), so a background service can announce a startup
+failure. Repeats of the same key are suppressed for 15 seconds (`PhotinoNotifications.Debounce`);
+`NotifyKeyed` is the overload that takes the key explicitly.
 
-On Windows the service creates the toast with the Windows SDK itself; on Linux it runs
-`notify-send --wait` with a default action. Both report the click through `Activated`, carrying the
-action the notification was created with. The AppUserModelID is the one Photino registered for the
-window (its title, unless `NotificationRegistrationId` overrides it); `Attach` only reads it, the
-rest of the notification path no longer goes through Photino.
-
-An app that references this library as a DLL also has to ship the Windows projection, because the
-toast types live in it:
-
-```xml
-<ItemGroup Condition="$([MSBuild]::IsOSPlatform('Windows'))">
-    <PackageDownload Include="Microsoft.Windows.SDK.NET.Ref" Version="[10.0.28000.87]" />
-    <Reference Include="Microsoft.Windows.SDK.NET">
-        <HintPath>$(NuGetPackageRoot)microsoft.windows.sdk.net.ref\10.0.28000.87\lib\net9.0\Microsoft.Windows.SDK.NET.dll</HintPath>
-        <Private>true</Private>
-    </Reference>
-    <Reference Include="WinRT.Runtime">
-        <HintPath>$(NuGetPackageRoot)microsoft.windows.sdk.net.ref\10.0.28000.87\lib\net9.0\WinRT.Runtime.dll</HintPath>
-        <Private>true</Private>
-    </Reference>
-</ItemGroup>
-```
-
-An app that targets a `net*-windows` framework already gets those assemblies from the TFM. Without
-them the service logs a warning and shows no notification instead of throwing.
-
-That reference only exists on a Windows build, so the code that uses those types has to be compiled
-only there too. The condition follows the runtime identifier, not the host, and accepts any Windows
-architecture: a Windows machine that cross-publishes the Linux build must not compile the Windows
-code, a Linux machine that publishes `-r win-x64` must, and `-r win-arm64` must as well. The library
-defines a constant that way, on the same condition as the reference:
-
-```xml
-<PropertyGroup Condition="$([System.String]::Copy('$(RuntimeIdentifier)').StartsWith('win')) Or ('$(RuntimeIdentifier)' == '' And $([System.String]::Copy('$(NETCoreSdkPortableRuntimeIdentifier)').StartsWith('win')))">
-    <DefineConstants>$(DefineConstants);WINDOWS_DESKTOP</DefineConstants>
-</PropertyGroup>
-```
-
-and wraps every file and every call site that needs the Windows namespace:
-
-```csharp
-#if WINDOWS_DESKTOP
-using Windows.UI.Notifications;
-#endif
-```
-
-An app that adds a Windows-only API of its own (the share sheet, for example) does the same with its
-own constant, and answers something harmless in the `#else` branch so the message still compiles.
-Without that guard the Linux build stops at compile time with `CS0234` or `CS0246` even though the
-code would never run there: the projection is not referenced for a non-Windows runtime identifier.
-
-Two related details when a Windows API is involved:
-
-- Some APIs hand back a COM interface that is then used through a `[ComImport]` declaration, for
-  example the data transfer manager behind the share sheet. The trimmed single-file build turns
-  built-in COM off, and the runtime then throws "Built-in COM has been disabled via a feature
-  switch"; the project has to opt back in with
-  `<BuiltInComInteropSupport>true</BuiltInComInteropSupport>`.
-- A plain `net*` target framework has no platform version for the analyzer to check, so calls that
-  are already behind `OperatingSystem.IsWindows()` are reported as `CA1416`. The library suppresses
-  that warning for its Windows-only build rather than annotating every call.
-
+There is no Windows SDK projection to ship any more: the toast, its application id and its
+Start Menu shortcut are created by the native library.
 ### Build metadata and autostart
 
 ```csharp
