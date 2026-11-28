@@ -125,24 +125,36 @@ fi
 
 [[ -f "$TGZ" ]] || { echo "npm tarball not found: $TGZ" >&2; exit 1; }
 
+# cmp is not installed in every bash (Git Bash and MSYS2, for one), so the comparison is a hash:
+# sha256sum, then the macOS shasum, then POSIX cksum.
+file_hash() {
+    if command -v sha256sum >/dev/null 2>&1; then sha256sum < "$1"
+    elif command -v shasum >/dev/null 2>&1; then shasum -a 256 < "$1"
+    else cksum < "$1"
+    fi
+}
 while IFS=$'\t' read -r NAME TARGET LIBS UI_DIR; do
     [[ -n "$NAME" ]] || continue
 
-    if [[ ! -d "$TARGET" ]]; then
-        echo "Skipping $NAME: $TARGET does not exist" >&2
+    # A target path in the config is relative to this repository, not to wherever the script was
+    # started from.
+    if [[ "$TARGET" = /* ]]; then TARGET_ROOT="$TARGET"; else TARGET_ROOT="$ROOT/$TARGET"; fi
+
+    if [[ ! -d "$TARGET_ROOT" ]]; then
+        echo "Skipping $NAME: $TARGET_ROOT does not exist" >&2
         continue
     fi
 
-    LIB_DIR="$TARGET/$LIBS"
+    LIB_DIR="$TARGET_ROOT/$LIBS"
     mkdir -p "$LIB_DIR"
 
     DEST_DLL="$LIB_DIR/PhotinoNETUtils.dll"
-    if [[ ! -f "$DEST_DLL" ]] || ! cmp -s "$DLL" "$DEST_DLL"; then
+    if [[ ! -f "$DEST_DLL" ]] || [[ "$(file_hash "$DLL")" != "$(file_hash "$DEST_DLL")" ]]; then
         cp -f "$DLL" "$DEST_DLL"
     fi
 
     DEST_GENERATOR="$LIB_DIR/PhotinoNETUtils.Generators.dll"
-    if [[ ! -f "$DEST_GENERATOR" ]] || ! cmp -s "$GENERATOR" "$DEST_GENERATOR"; then
+    if [[ ! -f "$DEST_GENERATOR" ]] || [[ "$(file_hash "$GENERATOR")" != "$(file_hash "$DEST_GENERATOR")" ]]; then
         cp -f "$GENERATOR" "$DEST_GENERATOR"
     fi
 
@@ -163,7 +175,7 @@ while IFS=$'\t' read -r NAME TARGET LIBS UI_DIR; do
     done
     cp -f "$TGZ" "$LIB_DIR/$TGZ_NAME"
 
-    APP_UI="$TARGET/$UI_DIR"
+    APP_UI="$TARGET_ROOT/$UI_DIR"
     APP_MANIFEST="$APP_UI/package.json"
 
     if [[ -f "$APP_MANIFEST" ]]; then

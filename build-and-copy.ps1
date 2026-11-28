@@ -162,12 +162,16 @@ $tgzIntegrity = Tarball-Integrity $tgz
 $siteTgzIntegrity = Tarball-Integrity $siteTgz
 
 foreach ($target in $targets) {
-    if (-not (Test-Path $target.Path)) {
-        Write-Warning "Skipping $($target.Name): $($target.Path) does not exist"
+    # A target path in the config is relative to this repository, not to wherever the script was
+    # started from.
+    $targetRoot = [IO.Path]::GetFullPath($target.Path, $root)
+
+    if (-not (Test-Path $targetRoot)) {
+        Write-Warning "Skipping $($target.Name): $targetRoot does not exist"
         continue
     }
 
-    $libDirectory = Join-Path $target.Path $target.Libs
+    $libDirectory = Join-Path $targetRoot $target.Libs
     New-Item -ItemType Directory -Force -Path $libDirectory | Out-Null
 
     $targetDll = Join-Path $libDirectory 'PhotinoNETUtils.dll'
@@ -189,7 +193,7 @@ foreach ($target in $targets) {
 
     # Windows has no executable bit, so a Linux checkout of the copied Linux binary would be a plain
     # file and the build would fail with "Permission denied". Record the bit in the target's index.
-    git -C $target.Path update-index --add --chmod=+x "$($target.Libs)/CodeGen/linux-x64/PhotinoNETUtils.CodeGen" 2>$null
+    git -C $targetRoot update-index --add --chmod=+x "$($target.Libs)/CodeGen/linux-x64/PhotinoNETUtils.CodeGen" 2>$null
 
     Get-ChildItem $libDirectory -Filter 'photino-net-utils-bridge-*.tgz' -File |
         Where-Object Name -ne $tgzName |
@@ -201,7 +205,7 @@ foreach ($target in $targets) {
         Remove-Item -Force
     Copy-Item $siteTgz (Join-Path $libDirectory $siteTgzName) -Force
 
-    $appUi = Join-Path $target.Path $target.Ui
+    $appUi = Join-Path $targetRoot $target.Ui
     $appManifest = Join-Path $appUi 'package.json'
 
     if (Test-Path $appManifest) {
@@ -223,9 +227,9 @@ foreach ($target in $targets) {
 
     # A project that has a site takes its pages from the shared package, so only its own data travels
     # with it. The site sits next to the project folder, not inside it.
-    $appSite = Join-Path $target.Path 'Site'
+    $appSite = Join-Path $targetRoot 'Site'
     if (-not (Test-Path (Join-Path $appSite 'package.json'))) {
-        $appSite = Join-Path (Split-Path $target.Path -Parent) 'Site'
+        $appSite = Join-Path (Split-Path $targetRoot -Parent) 'Site'
     }
 
     $appSiteManifest = Join-Path $appSite 'package.json'
