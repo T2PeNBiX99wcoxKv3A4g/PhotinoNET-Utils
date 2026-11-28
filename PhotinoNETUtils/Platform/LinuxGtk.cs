@@ -8,13 +8,17 @@ using Serilog.Events;
 namespace PhotinoNetUtils.Platform;
 
 /// <summary>
-///     Direct GTK access for the few things Photino cannot do on Linux: finding a window to hide or
-///     re-present it, making it RGBA-transparent, and setting the program name that becomes the Wayland
-///     app id.
+///     Direct GTK access for the few things Photino does not wrap on Linux: hiding or re-presenting a
+///     toplevel, making it RGBA-transparent, watching the clipboard, and setting the program name that
+///     becomes the Wayland app id.
 /// </summary>
 /// <remarks>
-///     Photino exposes no GTK widget handle and no hide call. The toplevel is therefore looked up by
-///     its unique, app-controlled title. Every call is best-effort and never throws.
+///     <para>
+///         <c>PhotinoWindow.WindowHandle</c> returns the <c>GtkWindow*</c> on Linux, so the window is
+///         passed in and nothing has to be looked up. A title is only accepted by the older overloads,
+///         which stay for callers that never had a handle to begin with.
+///     </para>
+///     <para>Every call is best-effort and never throws.</para>
 /// </remarks>
 [SupportedOSPlatform("linux")]
 public static partial class LinuxGtk
@@ -65,34 +69,55 @@ public static partial class LinuxGtk
     internal static bool HasDisplay => gdk_display_get_default() != IntPtr.Zero;
 
     /// <summary>
-    ///     Hides a toplevel by title. Returns false when it could not be found. Unmapping is what takes
-    ///     a window out of the taskbar here: iconifying it only minimises it, which leaves it there.
+    ///     Hides a toplevel. Unmapping is what takes a window out of the taskbar here: iconifying it
+    ///     only minimises it, which leaves it there.
     /// </summary>
+    public static bool Hide(IntPtr window) => WithWindow(window, gtk_widget_hide);
+
+    [Obsolete("Pass window.WindowHandle instead of the title; the lookup can pick a different window.")]
     public static bool Hide(string title) => WithWindow(title, gtk_widget_hide);
 
-    /// <summary>Un-hides and raises a toplevel by title. Returns false when it could not be found.</summary>
-    public static bool Present(string title) => WithWindow(title, window =>
+    /// <summary>Un-hides and raises a toplevel.</summary>
+    public static bool Present(IntPtr window) => WithWindow(window, gtkWindow =>
     {
-        gtk_widget_show(window);
-        gtk_window_present(window);
+        gtk_widget_show(gtkWindow);
+        gtk_window_present(gtkWindow);
+    });
+
+    [Obsolete("Pass window.WindowHandle instead of the title; the lookup can pick a different window.")]
+    public static bool Present(string title) => WithWindow(title, gtkWindow =>
+    {
+        gtk_widget_show(gtkWindow);
+        gtk_window_present(gtkWindow);
     });
 
     /// <summary>
     ///     Shows a toplevel kept above the others without asking for focus, for overlays like the
     ///     floating selection button that must not disturb whatever the user is typing into.
     /// </summary>
-    public static bool ShowOnTop(string title) => WithWindow(title, window =>
+    public static bool ShowOnTop(IntPtr window) => WithWindow(window, gtkWindow =>
     {
-        gtk_widget_show(window);
-        gtk_window_set_keep_above(window, true);
+        gtk_widget_show(gtkWindow);
+        gtk_window_set_keep_above(gtkWindow, true);
+    });
+
+    [Obsolete("Pass window.WindowHandle instead of the title; the lookup can pick a different window.")]
+    public static bool ShowOnTop(string title) => WithWindow(title, gtkWindow =>
+    {
+        gtk_widget_show(gtkWindow);
+        gtk_window_set_keep_above(gtkWindow, true);
     });
 
     /// <summary>
     ///     Asks the window manager to leave the toplevel out of the taskbar, so its close button can never
     ///     be reached. Best-effort: Wayland has no taskbar hint and simply ignores it.
     /// </summary>
+    public static bool SkipTaskbar(IntPtr window) =>
+        WithWindow(window, gtkWindow => gtk_window_set_skip_taskbar_hint(gtkWindow, true));
+
+    [Obsolete("Pass window.WindowHandle instead of the title; the lookup can pick a different window.")]
     public static bool SkipTaskbar(string title) =>
-        WithWindow(title, window => gtk_window_set_skip_taskbar_hint(window, true));
+        WithWindow(title, gtkWindow => gtk_window_set_skip_taskbar_hint(gtkWindow, true));
 
     /// <summary>
     ///     Whether a toplevel with this title still exists. Hidden toplevels are still listed, so this
@@ -162,20 +187,19 @@ public static partial class LinuxGtk
     ///     on a widget that is not realised yet — Photino shows the window before it calls back, so an
     ///     already realised widget is unrealised and realised again.
     /// </summary>
-    public static bool MakeTransparent(string title) =>
+    public static bool MakeTransparent(IntPtr window) =>
         Try.Run(() =>
         {
-            var window = FindByTitle(title);
             if (window == IntPtr.Zero)
             {
-                Log.Warning("Could not find the {Title} window to make transparent", title);
+                Log.Warning("There is no window to make transparent");
                 return false;
             }
 
             var visual = gdk_screen_get_rgba_visual(gtk_widget_get_screen(window));
             if (visual == IntPtr.Zero)
             {
-                Log.Warning("The screen has no RGBA visual; {Title} stays opaque", title);
+                Log.Warning("The screen has no RGBA visual; the window stays opaque");
                 return false;
             }
 
@@ -202,10 +226,18 @@ public static partial class LinuxGtk
                 gtk_widget_show_all(window);
             }
 
-            Log.Information("{Title} is transparent (re-realised={ReRealised}, decorated={Decorated})",
-                title, realized, decorated);
+            Log.Information("The window is transparent (re-realised={ReRealised}, decorated={Decorated})",
+                realized, decorated);
             return true;
         }).GetOrElse(ex =>
+        {
+            Log.Warning(ex, "Failed to make the window transparent");
+            return false;
+        });
+
+    [Obsolete("Pass window.WindowHandle instead of the title; the lookup can pick a different window.")]
+    public static bool MakeTransparent(string title) =>
+        Try.Run(() => MakeTransparent(FindByTitle(title))).GetOrElse(ex =>
         {
             Log.Warning(ex, "Failed to make {Title} transparent", title);
             return false;
@@ -215,13 +247,13 @@ public static partial class LinuxGtk
     ///     Clears the web view's own background. Without this the GTK window can be transparent and the
     ///     page can have transparent corners, and WebKit still paints opaque white behind them.
     /// </summary>
-    public static bool MakeWebViewTransparent(string title) =>
+    public static bool MakeWebViewTransparent(IntPtr window) =>
         Try.Run(() =>
         {
-            var webView = FindWebView(FindByTitle(title));
+            var webView = FindWebView(window);
             if (webView == IntPtr.Zero)
             {
-                Log.Warning("Could not find the web view inside {Title}", title);
+                Log.Warning("Could not find the web view inside the window");
                 return false;
             }
 
@@ -236,6 +268,14 @@ public static partial class LinuxGtk
         }).GetOrElse(ex =>
         {
             Log.Warning(ex, "Failed to clear the web view background");
+            return false;
+        });
+
+    [Obsolete("Pass window.WindowHandle instead of the title; the lookup can pick a different window.")]
+    public static bool MakeWebViewTransparent(string title) =>
+        Try.Run(() => MakeWebViewTransparent(FindByTitle(title))).GetOrElse(ex =>
+        {
+            Log.Warning(ex, "Failed to clear the web view background inside {Title}", title);
             return false;
         });
 
@@ -383,6 +423,23 @@ public static partial class LinuxGtk
         // Let the default handler run too, so children still get drawn.
         return 0;
     }
+
+    /// <summary>
+    ///     Hands the window to <paramref name="action" />, or reports false when there is no window or
+    ///     the native call failed.
+    /// </summary>
+    internal static bool WithWindow(IntPtr window, Action<IntPtr> action) =>
+        window == IntPtr.Zero
+            ? false
+            : Try.Run(() =>
+            {
+                action(window);
+                return true;
+            }).GetOrElse(ex =>
+            {
+                Log.Debug(ex, "A GTK window call failed");
+                return false;
+            });
 
     /// <summary>
     ///     Finds the toplevel with this exact title and hands it to <paramref name="action" />; false when

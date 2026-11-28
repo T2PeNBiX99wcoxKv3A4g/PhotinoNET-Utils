@@ -12,9 +12,10 @@ namespace PhotinoNetUtils.Platform;
 /// </summary>
 /// <remarks>
 ///     <para>
-///         Photino's window handle is not enough for these: <c>gtk_widget_unrealize</c>, a titlebar box
-///         and the GDK edge constants are GTK calls the native layer does not wrap, so the toplevel is
-///         looked up by its (app-controlled) title and worked on here.
+///         <c>PhotinoWindow.WindowHandle</c> returns the <c>GtkWindow*</c>, so the window is passed in
+///         and nothing has to be looked up. The overloads that take a title stay for callers that only
+///         have one, but are obsolete: two windows can share a title, so a lookup can pick the wrong
+///         one.
 ///     </para>
 ///     <para>
 ///         The compositor does the actual work, which is also what makes the move and resize work on
@@ -116,6 +117,14 @@ public static partial class LinuxWindow
     ///     which is what KWin does. A custom (empty) titlebar puts GTK into client-side decorations,
     ///     and turning decorations off then removes the titlebar it would have drawn.
     /// </remarks>
+    public static bool UseClientSideFrame(IntPtr gtkWindow) =>
+        LinuxGtk.WithWindow(gtkWindow, window =>
+        {
+            gtk_window_set_titlebar(window, gtk_box_new(GtkOrientationHorizontal, 0));
+            LinuxGtk.SetDecorated(window, false);
+        });
+
+    [Obsolete("Pass window.WindowHandle instead of the title; the lookup can pick a different window.")]
     public static bool UseClientSideFrame(string title) =>
         LinuxGtk.WithWindow(title, window =>
         {
@@ -128,8 +137,15 @@ public static partial class LinuxWindow
     ///     are not filled in behind. Call once the native window exists; false when the screen cannot
     ///     do it, in which case the window stays an opaque square.
     /// </summary>
-    public static bool EnableTransparency(string title) =>
-        LinuxGtk.MakeTransparent(title) && LinuxGtk.MakeWebViewTransparent(title);
+    public static bool EnableTransparency(IntPtr gtkWindow) =>
+        LinuxGtk.MakeTransparent(gtkWindow) && LinuxGtk.MakeWebViewTransparent(gtkWindow);
+
+    [Obsolete("Pass window.WindowHandle instead of the title; the lookup can pick a different window.")]
+    public static bool EnableTransparency(string title)
+    {
+        var gtkWindow = LinuxGtk.FindByTitle(title);
+        return gtkWindow != IntPtr.Zero && EnableTransparency(gtkWindow);
+    }
 
     private static (int X, int Y) Pointer() =>
         LinuxGtk.TryGetPointerPosition(out var x, out var y) ? (x, y) : (0, 0);
