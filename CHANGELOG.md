@@ -1,5 +1,37 @@
 # Changelog
 
+## [0.49.0](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/compare/v0.48.0..v0.49.0) - 2026-11-28
+
+### ⛰️  Features
+
+- A socket-backed server names the app scheme it serves - ([c66aab1](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/c66aab1d9cb7cf2ce823bc371e46bcf1f99c36e3))
+
+### 🚜 Refactor
+
+- Take the GTK window handle instead of looking a title up - ([4f17842](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/4f17842dec8ed5a181b7bf6c4db5a2519e55beb3))
+- Let the native layer register the global hot keys on Linux too - ([62b07e4](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/62b07e46f54df96c60999783fcb56c2b710f0b99))
+- Obsolete the Win32 and GTK paths Photino.NET took over - ([768f217](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/768f217594f2be21cf70c17f1980ced5bba0f8bc))
+- Use Photino's own drag and resize API for window commands - ([de29f2f](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/de29f2f40847a5b6f98e4ef1bc66ba0b08734b74))
+
+### 📚 Documentation
+
+- The native half is not a package, and hot keys and GTK handles come from it - ([73b17b9](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/73b17b92ef8eb5e7b04871cac5f21991552ecd0f))
+- Say that the fork, not the NuGet package, is the required Photino - ([056aae7](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/056aae7e180a1c3a9eb76c282c3c058a32863b92))
+- Update README for the API that moved into Photino.NET - ([5c28987](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/5c289878ebe97a2126b91a45fb54d32e5c64e28d))
+
+### ⚙️ Miscellaneous Tasks
+
+- *(build)* Bring the bash build script up to the PowerShell one - ([37838dd](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/37838dd155222884cfb43d3cfdc4f36cfb6297d2))
+
+### Action
+
+- Update version and update `CHANGELOG.md` - ([2d2e5a8](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/2d2e5a8875f641d860c2d21718a2315fc940a702))
+
+### Build
+
+- *(libs)* Refresh the vendored Photino.NET, and say where it comes from - ([cb639be](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/cb639be01112dbb2a61b4cde19cc6942147acf21))
+
+
 ## [0.48.0](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/compare/v0.47.0..v0.48.0) - 2026-11-28
 
 ### ⛰️  Features
