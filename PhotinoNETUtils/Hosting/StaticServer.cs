@@ -1,3 +1,4 @@
+using System.Net.Sockets;
 using System.Reflection;
 using System.Security.Cryptography;
 using JetBrains.Annotations;
@@ -8,48 +9,62 @@ using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Logging;
+using PhotinoNetUtils.Utils;
 
 namespace PhotinoNetUtils.Hosting;
 
 /// <summary>
-///     The local Kestrel instance that serves the built interface to a Photino web view.
-///     It binds to port 0, so the OS hands out a port that is really free instead of every Photino
-///     app racing for 8000 — which is what <c>Photino.NET.Server</c> does, with a scan that can miss
-///     an occupied port and then fail to bind.
+///     The local Kestrel instance that serves the built interface to a Photino web view. It listens
+///     on a Unix domain socket by default: a path in the user's temp folder instead of a port, so no
+///     TCP listener exists for another program to find, scan or firewall. A debug build asks for a
+///     loopback port instead, because the Vite dev server has to reach the same routes over http.
 /// </summary>
 [PublicAPI]
 public sealed class StaticServer : IDisposable
 {
     private readonly WebApplication _application;
 
-    private StaticServer(WebApplication application, Uri address, string token)
+    private StaticServer(WebApplication application, Uri address, string token, string? socketPath)
     {
         _application = application;
         Address = address;
         Token = token;
+        SocketPath = socketPath;
     }
 
-    /// <summary>The address Kestrel actually bound, e.g. <c>http://127.0.0.1:54321</c>.</summary>
+    /// <summary>The address Kestrel bound, e.g. <c>http://127.0.0.1:54321</c>.</summary>
     public Uri Address { get; }
 
     /// <summary>The address without a trailing slash, ready for composing page URLs.</summary>
     public string BaseUrl => Address.GetLeftPart(UriPartial.Authority);
 
     /// <summary>
-    ///     This run's secret. Routes registered by <c>map</c> live under <c>/data/&lt;token&gt;/</c>, so
-    ///     another process on the machine cannot reach them by guessing a path.
+    ///     The Unix domain socket Kestrel listens on, or null when it fell back to a loopback port.
+    /// </summary>
+    public string? SocketPath { get; }
+
+    /// <summary>
+    ///     This run's secret. Routes registered by <c>map</c> live under <c>/data/&lt;token&gt;/</c>.
+    ///     The socket is already private to the user; the token keeps the routes unreachable even if
+    ///     something does get onto it.
     /// </summary>
     public string Token { get; }
 
-    /// <summary>The prefix for everything an app registers through <c>map</c>.</summary>
-    public string DataUrl => $"{BaseUrl}/data/{Token}";
+    /// <summary>The prefix the page uses for everything <c>map</c> registered.</summary>
+    public string DataUrl => SocketPath is null ? $"{BaseUrl}/data/{Token}" : "yafm://app/data";
 
-    public void Dispose() => _application.DisposeAsync().AsTask().GetAwaiter().GetResult();
+    public void Dispose()
+    {
+        _application.DisposeAsync().AsTask().GetAwaiter().GetResult();
+
+        if (SocketPath is { Length: > 0 } socket)
+            Try.Run(() => File.Delete(socket));
+    }
 
     /// <summary>
-    ///     Starts the server and waits until Kestrel reports a real port. The content root is a
-    ///     folder owned by the app, so the server cannot drop a <c>wwwroot</c> next to the executable.
-    ///     Embedded files are read from <paramref name="assembly" /> under
+    ///     Starts the server and waits until Kestrel is listening. The content root is a folder owned
+    ///     by the app, so the server cannot drop a <c>wwwroot</c> next to the executable. Embedded
+    ///     files are read from <paramref name="assembly" /> under
     ///     <paramref name="embeddedResourcePath" />.
     /// </summary>
     /// <param name="contentRoot">Folder Kestrel may write to.</param>
@@ -63,12 +78,17 @@ public sealed class StaticServer : IDisposable
     ///     Extra origins allowed to call the routes, such as the Vite dev server in a debug build.
     ///     Static files and subresources are unaffected.
     /// </param>
+    /// <param name="useUnixSocket">
+    ///     Listen on a Unix domain socket instead of a loopback port. Falls back to a port when the
+    ///     path would be too long for the platform's socket address.
+    /// </param>
     public static StaticServer Start(
         string contentRoot,
         Assembly? assembly = null,
         string embeddedResourcePath = "Resources/wwwroot",
         Action<WebApplication, string>? map = null,
-        IEnumerable<string>? allowedOrigins = null)
+        IEnumerable<string>? allowedOrigins = null,
+        bool useUnixSocket = true)
     {
         var webRoot = Path.Combine(contentRoot, "wwwroot");
         Directory.CreateDirectory(webRoot);
@@ -82,8 +102,21 @@ public sealed class StaticServer : IDisposable
         // Serilog owns the console; Kestrel's own startup chatter would only duplicate it.
         builder.Logging.ClearProviders();
 
-        // Port 0 asks the OS for a free port. The real one is read back after StartAsync below.
-        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        var socketPath = useUnixSocket ? UnixSocketPath() : null;
+
+        if (socketPath is { Length: > 0 })
+        {
+            // A socket file left behind by a crash cannot be bound again; the name is unique per run,
+            // but deleting it first makes a restart after an unclean exit work all the same.
+            Try.Run(() => File.Delete(socketPath));
+
+            builder.WebHost.ConfigureKestrel(options => options.ListenUnixSocket(socketPath));
+        }
+        else
+        {
+            // Port 0 asks the OS for a free port. The real one is read back after StartAsync below.
+            builder.WebHost.UseUrls("http://127.0.0.1:0");
+        }
 
         var origins = allowedOrigins?.ToArray() ?? [];
 
@@ -119,6 +152,16 @@ public sealed class StaticServer : IDisposable
 
         application.StartAsync().GetAwaiter().GetResult();
 
+        if (socketPath is { Length: > 0 })
+        {
+            // The socket is created with the process umask; make it owner-only where the platform has
+            // file modes. Windows uses the folder's ACL, which is already the user's profile.
+            if (!OperatingSystem.IsWindows())
+                Try.Run(() => File.SetUnixFileMode(socketPath, UnixFileMode.UserRead | UnixFileMode.UserWrite));
+
+            return new(application, new Uri("http://localhost"), token, socketPath);
+        }
+
         var address = application.Services.GetRequiredService<IServer>()
             .Features.Get<IServerAddressesFeature>()?
             .Addresses.FirstOrDefault();
@@ -126,6 +169,53 @@ public sealed class StaticServer : IDisposable
         if (address is null || !Uri.TryCreate(address, UriKind.Absolute, out var uri))
             throw new InvalidOperationException("Kestrel did not report the address it bound.");
 
-        return new(application, uri, token);
+        return new(application, uri, token, null);
+    }
+
+    /// <summary>A short, unique socket path, or null when it would not fit in a socket address.</summary>
+    private static string? UnixSocketPath()
+    {
+        CleanAbandonedSockets();
+
+        var path = Path.Combine(
+            Path.GetTempPath(),
+            $"yafm-{Environment.ProcessId:x}-{Random.Shared.Next(0x1000, 0xffff):x}.sock");
+
+        // sun_path is 104 bytes on macOS and 108 on Linux; a longer path cannot be bound at all.
+        return path.Length <= 100 ? path : null;
+    }
+
+    /// <summary>
+    ///     Removes socket files a killed process left behind. A file that still answers belongs to a
+    ///     running instance and is left alone; deleting it would take that instance's path away.
+    /// </summary>
+    private static void CleanAbandonedSockets()
+    {
+        Try.Run(() =>
+        {
+            foreach (var candidate in Directory.EnumerateFiles(Path.GetTempPath(), "yafm-*.sock"))
+            {
+                if (IsListening(candidate))
+                    continue;
+
+                Try.Run(() => File.Delete(candidate));
+            }
+        });
+    }
+
+    /// <summary>True when something is still accepting connections on that socket file.</summary>
+    private static bool IsListening(string path)
+    {
+        using var probe = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+
+        try
+        {
+            probe.Connect(new UnixDomainSocketEndPoint(path));
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
     }
 }

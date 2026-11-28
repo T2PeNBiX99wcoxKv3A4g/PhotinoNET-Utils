@@ -1,3 +1,4 @@
+using System.Net.Sockets;
 using System.Reflection;
 using System.Text;
 using JetBrains.Annotations;
@@ -63,17 +64,51 @@ public sealed class SchemeServer
 
     /// <summary>
     ///     Forwards <c>/data/…</c> to the app's data routes. They keep their own pipeline, so the page
-    ///     still sees one origin while the routes stay where they are.
+    ///     still sees one origin while the routes stay where they are. On a Unix socket the client
+    ///     connects to the socket file: the HTTP is the same, only the carrier differs.
     /// </summary>
     public SchemeServer ForwardData(StaticServer server)
     {
-        _data = new HttpClient
+        if (server.SocketPath is { Length: > 0 } socket)
         {
-            BaseAddress = new Uri($"{server.BaseUrl}/data/{server.Token}/"),
-            Timeout = TimeSpan.FromMinutes(2)
-        };
+            var handler = new SocketsHttpHandler
+            {
+                ConnectCallback = (_, token) => ConnectUnixSocket(socket, token)
+            };
+
+            _data = new HttpClient(handler)
+            {
+                BaseAddress = new Uri($"http://localhost/data/{server.Token}/"),
+                Timeout = TimeSpan.FromMinutes(2)
+            };
+        }
+        else
+        {
+            _data = new HttpClient
+            {
+                BaseAddress = new Uri($"{server.BaseUrl}/data/{server.Token}/"),
+                Timeout = TimeSpan.FromMinutes(2)
+            };
+        }
 
         return this;
+    }
+
+    /// <summary>Opens one connection to a Unix domain socket, for the HTTP client above.</summary>
+    private static async ValueTask<Stream> ConnectUnixSocket(string path, CancellationToken token)
+    {
+        var socket = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+
+        try
+        {
+            await socket.ConnectAsync(new UnixDomainSocketEndPoint(path), token);
+            return new NetworkStream(socket, ownsSocket: true);
+        }
+        catch
+        {
+            socket.Dispose();
+            throw;
+        }
     }
 
     /// <summary>The handler to register with <see cref="PhotinoWindow.RegisterResourceHandler" />.</summary>
