@@ -222,34 +222,14 @@ public sealed class SchemeServer
                     headers.Append(header.Key).Append(": ").AppendJoin(", ", header.Value).Append("\r\n");
 
                 var status = (int)response.StatusCode;
-
-                // A big answer is spooled to a file and streamed by the native layer; only what fits
-                // comfortably in memory is read here.
-                if (response.Content.Headers.ContentLength is { } length && length > SpoolThreshold)
-                {
-                    var spool = CreateSpool();
-
-                    await using (var file = new FileStream(spool, FileMode.CreateNew, FileAccess.Write,
-                                                           FileShare.Read))
-                        await response.Content.CopyToAsync(file);
-
-                    Reply(requestId, new PhotinoResourceResponse
-                    {
-                        StatusCode = status,
-                        Headers = headers.ToString(),
-                        FilePath = spool
-                    });
-
-                    return;
-                }
-
-                var bytes = await response.Content.ReadAsByteArrayAsync();
+                var (bytes, spool) = await ReadBodyAsync(response.Content);
 
                 Reply(requestId, new PhotinoResourceResponse
                 {
                     StatusCode = status,
                     Headers = headers.ToString(),
-                    Body = new MemoryStream(bytes)
+                    Body = bytes is null ? null : new MemoryStream(bytes),
+                    FilePath = spool
                 });
             }
             catch (Exception ex)
@@ -304,11 +284,79 @@ public sealed class SchemeServer
                 FilePath = physical
             };
 
+        // An embedded file this large is copied out once, so the native layer streams it too.
+        if (file.Length > SpoolThreshold)
+        {
+            var spool = CreateSpool();
+
+            using (var input = file.CreateReadStream())
+            using (var output = new FileStream(spool, FileMode.CreateNew, FileAccess.Write, FileShare.Read))
+                input.CopyTo(output);
+
+            return new PhotinoResourceResponse
+            {
+                Headers = $"{headers}\r\nContent-Length: {file.Length}",
+                FilePath = spool
+            };
+        }
+
         return new PhotinoResourceResponse
         {
             Headers = $"{headers}\r\nContent-Length: {file.Length}",
             Body = file.CreateReadStream()
         };
+    }
+
+    /// <summary>
+    ///     Reads a response body, keeping it in memory while it is small and moving it to a spool file
+    ///     once it grows past the threshold. The length is checked first when the server sent one, so
+    ///     a known-large body is never read into memory at all.
+    /// </summary>
+    private static async Task<(byte[]? Bytes, string? Spool)> ReadBodyAsync(HttpContent content)
+    {
+        if (content.Headers.ContentLength is { } length && length > SpoolThreshold)
+        {
+            var spool = CreateSpool();
+
+            await using var file = new FileStream(spool, FileMode.CreateNew, FileAccess.Write, FileShare.Read);
+            await content.CopyToAsync(file);
+
+            return (null, spool);
+        }
+
+        await using var stream = await content.ReadAsStreamAsync();
+        using var memory = new MemoryStream();
+        var buffer = new byte[81920];
+
+        while (true)
+        {
+            var read = await stream.ReadAsync(buffer);
+
+            if (read == 0)
+                break;
+
+            if (memory.Length + read > SpoolThreshold)
+            {
+                // Past the threshold: everything read so far, and the rest of the stream, goes to a
+                // file the native layer streams.
+                var spool = CreateSpool();
+
+                await using var file = new FileStream(spool, FileMode.CreateNew, FileAccess.Write, FileShare.Read);
+
+                memory.Position = 0;
+                await memory.CopyToAsync(file);
+                await file.WriteAsync(buffer.AsMemory(0, read));
+
+                while ((read = await stream.ReadAsync(buffer)) > 0)
+                    await file.WriteAsync(buffer.AsMemory(0, read));
+
+                return (null, spool);
+            }
+
+            await memory.WriteAsync(buffer.AsMemory(0, read));
+        }
+
+        return (memory.ToArray(), null);
     }
 
     /// <summary>Sends an answer for a request that was left open, and never throws into the pool.</summary>
