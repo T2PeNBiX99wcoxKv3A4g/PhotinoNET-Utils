@@ -1,7 +1,12 @@
 # Photino.NET Utils
 
 Shared plumbing for Photino.NET desktop apps — the pieces Photino itself does not provide. It is a
-plain class library (`net11.0`) plus a small npm package for the front-end bridge.
+plain class library (`net11.0`) plus two npm packages: the front-end bridge and the shared site.
+
+Anything the native layer owns lives in `Photino.NET` now — the tray icon, notifications, shell
+links, global hot keys, and dragging or resizing a frameless window. This library keeps the host
+side around them: the local server, the bridge, settings, localization, paths and the platform
+helpers the managed side still needs.
 
 ## Contents
 
@@ -11,9 +16,10 @@ plain class library (`net11.0`) plus a small npm package for the front-end bridg
 | `Hosting/StaticServer`    | Kestrel static file host on an OS-assigned port (`127.0.0.1:0`), serving `Resources/wwwroot` from embedded resources with disk overrides                                                                                                                                                                                                       |
 | `Hosting/WebViewCache`    | Drops the web view's data folder when a different build filled it, so an upgrade cannot keep serving the old interface from the cache                                                                                                                                                                                                          |
 | `Hosting/WebViewEvents`   | Queues events until the page reports `app.ready`, and answers the standard `window.*` commands from the bridge                                                                                                                                                                                                                                 |
-| `Hosting/DataBlock`       | Binary table blocks for list pages, paged by row count, plus `BinaryContent` for images and files with ETag, cache and range headers                                                                                                                                                                                                            |
-| `Interop`                 | `ITrayIcon` / `TrayIconFactory` with Win32 and libayatana-appindicator implementations, plus the Win32 P/Invoke set                                                                                                                                                                                                                            |
-| `Platform`                | Linux GTK helpers (hide/show/transparency/clipboard/log routing), Linux diagnostics, Windows shortcuts (`.lnk` creation, plus keeping Photino's Start Menu entry in step with the running build), window chrome (drag, resize, maximize, frameless title bar on both platforms) and `SystemLauncher` for handing a URL or folder to the system |
+| `Hosting/DataBlock`       | Binary table blocks for list pages, paged by row count, plus `BinaryContent` for images and files with ETag, cache and range headers                                                                                                                                                                                                           |
+| `Hosting/Listing`         | One paged, sorted folder listing served as a binary block (or as text), cached per folder so a scroll does not walk the disk again                                                                                                                                                                                                             |
+| `Interop`                 | `ITrayIcon` / `TrayIconFactory` over `PhotinoTray`, plus the Win32 P/Invoke set the host helpers share                                                                                                                                                                                                                                         |
+| `Platform`                | Linux GTK helpers (hide/show/transparency/clipboard/log routing), Linux diagnostics, Hyprland geometry, global hot keys, `StartMenuShortcut`, file links, file visibility and `SystemLauncher` for handing a URL or folder to the system                                                                                                       |
 | `Services/SingleInstance` | Lock-file single-instance guard plus named-pipe argument forwarding                                                                                                                                                                                                                                                                            |
 | `Data/SqliteDatabase`     | SQLite access with readers that never wait, one writer per database file, busy retry for another process and no separate lock file                                                                                                                                                                                                             |
 | `Services/SettingsStore`  | `ISettingsStore<T>`, JSON/TOML stores and `SettingsServiceBase<TSelf,T,TPayload>`: attribute comments, defaults, atomic writes, `settings.get` / `save` / `reset` / `defaults` and a one-time legacy move                                                                                                                                      |
@@ -24,19 +30,24 @@ plain class library (`net11.0`) plus a small npm package for the front-end bridg
 | `AppIcon`                 | Extracts the platform icon (`icon.ico` / `icon.png`) from embedded resources                                                                                                                                                                                                                                                                   |
 | `AppPaths`                | Per-user settings, local data and log folders, created on demand                                                                                                                                                                                                                                                                               |
 | `Localization`            | Embedded `<prefix><locale>.jsonc` UI strings, merged over the language and the default locale, answered over the bridge as `i18n.get`                                                                                                                                                                                                          |
-| `Notifications`           | Moved to `Photino.NET`: `PhotinoNotifications` shows a native toast with the click an action reports, queues until an application id is known, and debounces per key                                                                                                                                                                |
+| `Notifications`           | Moved to `Photino.NET`: `PhotinoNotifications` shows a native toast with the click an action reports, queues until an application id is known, and debounces per key                                                                                                                                                                           |
+| `Updates`                 | `UpdateService`: answers `update.status`, `check`, `download`, `cancel` and `install`, and pushes `update.progress` / `update.changelog`                                                                                                                                                                                                       |
 | `Utils`                   | `Result<T>`, `Try`, `[Singleton]` and `SingletonRegistry` (`Singleton<T>` is obsolete)                                                                                                                                                                                                                                                         |
 | `Extensions`              | Result/exception/string/object helpers                                                                                                                                                                                                                                                                                                         |
-| `UserInterface`           | `@photino-net-utils/bridge`: the shared `window.external` TypeScript bridge plus the React localization (`LocalizationProvider`, `useTranslation`, `useLocale`) matching `PhotinoNetUtils.Localization`                                                                                                                                        |
+| `UserInterface`           | `@photino-net-utils/bridge`: the `window.external` bridge, binary data client, settings and system helpers, React localization, window chrome and Markdown                                                                                                                                                                                     |
+| `Site`                    | `@photino-net-utils/site`: the landing page and documentation site an app fills with its own text, colours and pages                                                                                                                                                                                                                           |
 
 ## Consuming the built artifacts
 
-Until this is published as a NuGet package, each consumer keeps a copy of the built artifacts in its
-own `Libs` folder:
+Each consumer in this family keeps a copy of the built artifacts in its own `Libs` folder and
+references them directly:
 
 ```
 <app>/Libs/PhotinoNETUtils.dll
+<app>/Libs/PhotinoNETUtils.Generators.dll
 <app>/Libs/photino-net-utils-bridge-<version>.tgz
+<app>/Libs/photino-net-utils-site-<version>.tgz   (only when the app has a Site)
+<app>/Libs/CodeGen/<rid>/PhotinoNETUtils.CodeGen  (one folder per build machine)
 ```
 
 Reference the DLL directly:
@@ -50,18 +61,19 @@ Reference the DLL directly:
 </ItemGroup>
 ```
 
-and the npm package from the app's `UserInterface/package.json`:
+and the npm packages from the app's `UserInterface/package.json` (and `Site/package.json`):
 
 ```json
 {
   "dependencies": {
-    "@photino-net-utils/bridge": "file:../Libs/photino-net-utils-bridge-0.1.0.tgz"
+    "@photino-net-utils/bridge": "file:../Libs/photino-net-utils-bridge-0.48.0.tgz",
+    "@photino-net-utils/site": "file:../Libs/photino-net-utils-site-1.1.0.tgz"
   }
 }
 ```
 
-`build-and-copy` builds both artifacts and copies them into the configured consumers, updates the
-dependency path, and refreshes their `node_modules`.
+`build-and-copy` builds the DLL, both tarballs and the CodeGen binaries, copies them into the
+configured consumers, updates the dependency paths, and refreshes their `node_modules`.
 
 Create the local config from the example (it contains machine-specific paths, so it is git-ignored):
 
@@ -103,11 +115,14 @@ Both accept `--config <file>` (`-Config` on PowerShell), `--skip-npm` (`-SkipNpm
 
 A `Reference` does not flow package dependencies, so the app still needs:
 
+- `Photino.NET` — the fork this library is built against (`Libs\Photino.NET.dll`), plus the
+  `Photino.Native` library it loads; the tray, notifications, shell links and hot keys live there
 - `<GenerateEmbeddedFilesManifest>true</GenerateEmbeddedFilesManifest>`
 - `Microsoft.Extensions.FileProviders.Embedded` — the embedded manifest is generated by that
   package's build targets, and the manifest provider is also used at runtime
 - `<FrameworkReference Include="Microsoft.AspNetCore.App" />` (Kestrel)
 - `Serilog`, `Serilog.Sinks.Console`, `Serilog.Sinks.File` if it calls `Logging.Initialize`
+- `Microsoft.Data.Sqlite` for `SqliteDatabase`, `Tomlyn` for `TomlSettingsStore`
 - the analyzer, to use `[SettingsModel]` or `[NativeMessage]`:
 
   ```xml
@@ -229,10 +244,11 @@ using var tray = TrayIconFactory.CreateStandard(
 TrayIconFactory.StartWhenReady(tray, windowManager.RunOnMainWindow, started => closeToTray = started);
 ```
 
-On Linux the helper waits for GTK's display connection, then starts the icon on the UI thread. On other
-platforms it starts the icon immediately.
+On Linux the icon is created with the window, because the native layer needs that window's message
+queue. `StartWhenReady` therefore only runs `Start` on the window's own thread; `IsToolkitReady` is
+always true and stays for callers that still poll it.
 
-`CreateStandard` can add a reload action without changing the native tray implementations:
+`CreateStandard` can add a reload action without touching the native tray implementation:
 
 ```csharp
 TrayIconFactory.CreateStandard(
@@ -241,6 +257,10 @@ TrayIconFactory.CreateStandard(
     onReload: () => _ = recovery.Reload(),
     reloadLabel: "Reload interface");
 ```
+
+The icon itself is `Photino.NET`'s `PhotinoTray`: `TrayIconFactory` only turns this library's menu
+into the ids and callbacks the native side reports, so an app that does not need `ITrayIcon` can call
+`PhotinoTray.Show` directly.
 
 ### WebView recovery
 
@@ -263,15 +283,19 @@ create another window or another WebView profile.
 ### Shortcuts
 
 ```csharp
+using Photino.NET;
 using PhotinoNetUtils.Platform;
 
-// A per-user autostart entry, next to the app's other per-user state.
-WindowsShortcut.Create(
-    Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Startup), "MyApp.lnk"),
-    executable,
-    arguments: "",
-    workingDirectory: Path.GetDirectoryName(executable)!,
-    description: "MyApp");
+// A per-user autostart entry, next to the app's other per-user state. Windows shell links are
+// written by the native layer, so no shell-link package is involved.
+if (OperatingSystem.IsWindows())
+    PhotinoShortcut.Create(
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Startup), "MyApp.lnk"),
+        executable,
+        arguments: "",
+        workingDirectory: Path.GetDirectoryName(executable)!,
+        description: "MyApp",
+        appUserModelId: "MyApp");
 
 // Photino drops a Start Menu shortcut for a window that registers for notifications and never
 // looks at it again, so keep it pointing at the build that is running now.
@@ -279,9 +303,14 @@ if (OperatingSystem.IsWindows())
     StartMenuShortcut.Refresh("MyApp");
 ```
 
-`StartMenuShortcut.Refresh` rewrites the shortcut only when its target differs from the executable,
-and creates it when it is missing. It never throws: the failure is logged, because it runs while the
-window is being created.
+`PhotinoShortcut` is `Photino.NET`'s wrapper over the native `IShellLink` calls: `Create`,
+`ReadTarget` and `ReadAppUserModelId`. It reports false or null on the other platforms, which have
+no `.lnk`.
+
+`StartMenuShortcut.Refresh` rewrites the shortcut only when its target or its AppUserModelID differs
+from what is expected, and creates it when it is missing. `Adopt` renames the shortcut Photino names
+after the executable to the window title. Neither throws: the failure is logged, because they run
+while the window is being created.
 
 ### Notifications
 
@@ -312,6 +341,32 @@ failure. Repeats of the same key are suppressed for 15 seconds (`PhotinoNotifica
 
 There is no Windows SDK projection to ship any more: the toast, its application id and its
 Start Menu shortcut are created by the native library.
+
+### Updates
+
+`UpdateService` is the check, download and install flow for a GitHub release. It reads the version
+file and the release download redirect instead of the GitHub API, so neither is limited by the
+anonymous rate limit:
+
+```csharp
+using PhotinoNetUtils.Updates;
+
+using var updates = new UpdateService(new UpdateOptions(
+    Owner: "T2PeNBiX99wcoxKv3A4g",
+    Repository: "MyApp",
+    AppName: "MyApp",
+    CurrentVersion: BuildInfo.VersionOf(typeof(Program).Assembly),
+    AssetPattern: "MyApp-{version}-win-x64.msi",
+    Shutdown: windowManager.Exit,          // called before the installer runs
+    Notify: windowManager.Notify));        // pushes update.* to the interface
+```
+
+It answers `update.status`, `update.check`, `update.download`, `update.cancel` and `update.install`,
+and pushes `update.progress` and `update.changelog` while it works. The installer is staged in the
+temp folder and started by the service, which is why the app has to hand it its own exit path.
+Register `UpdateCheckPayload`, `UpdateAckPayload`, `UpdateProgressPayload` and
+`UpdateChangelogPayload` in the app's `JsonSerializerContext`.
+
 ### Build metadata and autostart
 
 ```csharp
@@ -379,29 +434,30 @@ guess where its files went.
 
 ### Window chrome
 
+An app that hides its native title bar starts the move and the resize itself. `PhotinoWindow` does
+both through the native layer on every platform, so there is no per-platform branch to write:
+
 ```csharp
-if (OperatingSystem.IsWindows())
-{
-    WindowFrame.RemoveTitleBar(window.WindowHandle);   // keep the frame, drop the title bar
-    WindowDrag.Begin(window.WindowHandle);
-    WindowResize.Begin(window.WindowHandle, "bottomright");
-    WindowZoom.Toggle(window.WindowHandle);
-}
-else
-{
-    LinuxWindow.BeginDrag(window.Title);
-    LinuxWindow.BeginResize(window.Title, "bottomright");
-    LinuxWindow.ToggleMaximize(window.Title);
-}
+// From the web-drawn title bar and the edge handles.
+window.StartDragging();
+window.StartResizing("bottomright");   // left, right, top, bottom and the four corners
+window.SetMaximized(!window.Maximized);
 ```
 
-The Windows helpers work on a window handle; the GTK ones look the toplevel up by its title, because
-Photino exposes no widget handle on Linux. Both hand the actual work to the compositor, which is what
-makes the move and resize work under Wayland.
+On Windows the frame is kept and only its title bar is dropped:
+
+```csharp
+if (OperatingSystem.IsWindows())
+    WindowFrame.RemoveTitleBar(window.WindowHandle);
+```
+
+`WindowDrag` and `WindowResize` are still here for code that calls them directly, but they are only
+the Win32 `WM_NCLBUTTONDOWN` path; `StartDragging` and `StartResizing` supersede them. On Linux the
+compositor does the actual work, which is what makes the move and resize work under Wayland.
 
 ### Resizing on Wayland
 
-Those helpers start a drag, which the user finishes. Changing a window's size from the application
+`StartResizing` starts a drag, which the user finishes. Changing a window's size from the application
 is different: `gtk_window_resize` is only a hint, and a compositor may ignore it — Hyprland does for
 a floating window, which then keeps whatever size it was mapped with. Hyprland can do the resize
 itself, and its command socket is `hyprctl` without spawning it:
@@ -630,6 +686,26 @@ const imageUrl = await data.image("/image/42");
 `decodeDataBlock` and `readDataBlock` are exported for callers that already own the `ArrayBuffer` or
 the base URL. `DataClient` uses `decodeDataBlockAsync`, which yields to the event loop while decoding
 a large block, so a long recycle bin or batch result does not hold the frame.
+
+### Folder listings
+
+`ListingRoute.Map` serves a folder as pages of a binary block, so the window asks for what it is
+about to draw instead of receiving the whole folder. The listing is read once, kept with the
+folder's signature, and paged from memory; a sort is a slice of the same list, so scrolling never
+walks the disk again:
+
+```csharp
+using PhotinoNetUtils.Hosting.Listing;
+
+ListingRoute.Map(app, token, source);   // source : IListingSource
+```
+
+A request carries `path`, `from`, `count`, `sort` (`name`, `size`, `modified`, `created`, `type`),
+`dir=desc`, and `format=text` for the readable form. `ListingRouteOptions` renames the route and the
+wire names, so an app that already has a client contract keeps its own spellings while the block
+layout stays the same. The front end reads it with
+`DataClient.readBlock("/list?path=…&from=0&count=200")`; `ListingFormat.Dump` turns a block back into
+text, which is what makes a listing readable while debugging.
 
 ### Front-end logs
 
@@ -883,11 +959,34 @@ in the user's language. The two bridge ones are sent as the key itself, so the i
 ### Front-end bridge
 
 ```ts
-import {Native, LocalizationProvider, useTranslation, useLocale, loadStrings} from "@photino-net-utils/bridge";
+import {
+    Native, Log, DataClient, Markdown, useTheme,
+    LocalizationProvider, useTranslation, useLocale, loadStrings,
+    loadSettings, saveSettings, resetSettings, loadSettingsDefaults,
+    getAppInfo, startupStatus, setStartup, openUrl, openLogsFolder,
+    checkForUpdates, startUpdateDownload, installUpdate,
+} from "@photino-net-utils/bridge";
 ```
 
-It ships the `Native` helper, the global `window.external` type declaration, and the React
-localization that goes with `PhotinoNetUtils.Localization`:
+It ships the `Native` helper and the global `window.external` type declaration, plus the pieces
+that match the backend:
+
+| export | what it is |
+| --- | --- |
+| `Native` | `request`, `send`, `on`, and `available` (false in a plain browser) |
+| `Log` | front-end lines into the host's Serilog pipeline, `console` without one |
+| `DataClient` | the binary data plane: blocks, bytes and image URLs |
+| `LocalizationProvider`, `useTranslation`, `useLocale`, `loadStrings`, `createTranslator` | React localization over `PhotinoNetUtils.Localization` |
+| `loadSettings`, `saveSettings`, `resetSettings`, `loadSettingsDefaults` | the four `settings.*` messages, with the defaults cached |
+| `getAppInfo`, `startupStatus`, `setStartup`, `openUrl`, `openLogsFolder` | `app.info`, `app.startup`, `system.openUrl` |
+| `checkForUpdates`, `startUpdateDownload`, `installUpdate`, `getUpdateStatus`, `onUpdateProgress`, `onUpdateChangelog` | the `update.*` messages and the events they push |
+| `useTheme`, `resolveTheme`, `systemPrefersDark` | light/dark/system, following the OS preference |
+| `Markdown` | a sanitized Markdown body, for a release note |
+| `useWindowControls`, `useWindowDrag`, `useWindowCorners`, `ResizeHandles` | the web-drawn title bar and edges |
+
+The localization provider asks the backend for `i18n.get` on mount, reloads on `settings.changed`,
+and keeps `<html lang>` in sync. The package has `react >= 18` as a peer dependency; `Markdown`
+brings `marked` and `dompurify`, which is why the bundle only pays for it when it is imported.
 
 ```tsx
 <LocalizationProvider>
@@ -898,9 +997,7 @@ const t = useTranslation();   // t("tray.open") -> the string, or the key when i
 const locale = useLocale();   // "ja", for locale-aware formatting
 ```
 
-The provider asks the backend for `i18n.get` on mount, reloads on `settings.changed`, and keeps
-`<html lang>` in sync. `loadStrings(locale?)` and `createTranslator(strings)` are exported for the
-cases that need the table directly. The package has `react >= 18` as a peer dependency.
+`UserInterface/README.md` documents the same surface for the app author.
 
 ### Front-end window chrome
 
@@ -923,7 +1020,7 @@ const drag = useWindowDrag();           // spread on the strip that moves the wi
 
 The hooks send `window.minimize` / `window.toggleMaximize` / `window.close` / `window.drag` and track
 `window.state`; `ResizeHandles` sends `window.resize` with the edge. The host answers those with
-`WindowFrame`, `WindowDrag`, `WindowZoom`, `WindowResize` and `LinuxWindow`, and must register
+`window.StartDragging`, `window.StartResizing` and `WindowFrame`, and must register
 `WindowStatePayload` and `WindowResizeRequest` in its `JsonSerializerContext`.
 
 ### Corners on Linux
@@ -933,14 +1030,27 @@ drops the non-client area. GTK has no such middle ground: an undecorated window 
 with no border, so the interface draws both — which needs a transparent window behind them:
 
 ```csharp
-// Linux, before the window is shown:
-window.SetChromeless(true);
-var rounded = LinuxWindow.EnableTransparency(window.Title);   // false when the screen cannot
+// Linux: transparency belongs to the window itself, so it goes on the builder — before the native
+// window is realised, which is when GTK still accepts the visual.
+var window = new PhotinoWindow()
+    .SetChromeless(true)
+    .SetTransparent(true);
+
+// After the native window exists: only for one that was not created transparent. It unrealises and
+// realises the window again, and returns false when the screen has no RGBA visual at all.
+var rounded = LinuxWindow.EnableTransparency(window.Title);
 ```
 
-Report `rounded` to the interface (in `app.info`), have it paint `border-radius` and an inset border,
-and drop the radius while the window is maximized. `LinuxWindow.CanPaintCorners` answers the same
-question before the window exists.
+`SetTransparent` picks the screen's RGBA visual and clears the page background while the window is
+still being created, which is when GTK accepts a visual. `LinuxWindow.EnableTransparency` does the
+same for a window that already exists. Either way, report `rounded` to the interface (in
+`app.info`), have it paint `border-radius` and an inset border, and drop the radius while the window
+is maximized. `LinuxWindow.CanPaintCorners` answers the same question before the window exists.
+
+`PhotinoWindow.WindowHandle` returns the `GtkWindow*` on Linux, so a helper that needs the widget can
+take the handle instead of looking the window up by its title. `LinuxWindow` still does the title
+lookup because that is what its callers pass, and a title stays the only handle an app has while it
+is building the window.
 
 ## Releasing
 
@@ -970,10 +1080,26 @@ dotnet build -c Release
 
 Output: `PhotinoNETUtils/bin/Release/net11.0/PhotinoNETUtils.dll`.
 
-The npm package in `UserInterface` is built with `npm run pack`, which produces
-`photino-net-utils-bridge-<version>.tgz`. It is publish-ready:
+The npm packages are built with `npm run pack`:
+
+```bash
+cd UserInterface && npm run pack   # photino-net-utils-bridge-<version>.tgz
+cd ../Site && npm run pack         # photino-net-utils-site-<version>.tgz
+```
+
+The bridge package is publish-ready:
 
 ```bash
 cd UserInterface
 npm publish
 ```
+
+The TypeScript settings CLI is published per platform, because native AOT cannot cross-compile:
+
+```bash
+dotnet publish PhotinoNETUtils.CodeGen -c Release -r win-x64   -o out/win-x64
+dotnet publish PhotinoNETUtils.CodeGen -c Release -r linux-x64 -o out/linux-x64
+```
+
+`build-and-copy` does all of that (DLL, both tarballs, both CodeGen binaries) and copies the result
+into the configured consumers, so it is the normal way to refresh them.
