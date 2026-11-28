@@ -16,9 +16,12 @@
 #   <target>/<libsDirectory>/PhotinoNETUtils.dll
 #   <target>/<libsDirectory>/PhotinoNETUtils.Generators.dll
 #   <target>/<libsDirectory>/photino-net-utils-bridge-<version>.tgz
+#   <target>/<libsDirectory>/photino-net-utils-site-<version>.tgz
+#   <target>/<libsDirectory>/CodeGen/<rid>/PhotinoNETUtils.CodeGen[.exe]
 #
-# The "@photino-net-utils/bridge" dependency in <target>/<userInterfaceDirectory>/package.json
-# is updated to point at that tarball, unless that file does not exist.
+# The "@photino-net-utils/bridge" dependency in <target>/<userInterfaceDirectory>/package.json and
+# the "@photino-net-utils/site" dependency in the target's Site/package.json are updated to point at
+# those tarballs, unless the file does not exist.
 #
 # Usage:
 #   ./build-and-copy.sh [--config FILE] [--skip-npm] [--skip-target-install]
@@ -31,7 +34,7 @@ SKIP_NPM=0
 SKIP_TARGET_INSTALL=0
 
 usage() {
-    sed -n '2,24p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+    sed -n '2,27p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
 }
 
 while [[ $# -gt 0 ]]; do
@@ -63,8 +66,10 @@ done
 PROJECT="$ROOT/PhotinoNETUtils/PhotinoNETUtils.csproj"
 UI="$ROOT/UserInterface"
 NPM_MANIFEST="$UI/package.json"
+SITE="$ROOT/Site"
 READ_CONFIG="$ROOT/scripts/read-config.mjs"
 SET_DEPENDENCY="$ROOT/scripts/set-bridge-dependency.mjs"
+UPDATE_LOCK="$ROOT/scripts/update-lock-integrity.mjs"
 
 [[ -f "$PROJECT" ]] || { echo "Project not found: $PROJECT" >&2; exit 1; }
 [[ -f "$NPM_MANIFEST" ]] || { echo "npm package not found: $UI" >&2; exit 1; }
@@ -113,6 +118,10 @@ done
 TGZ_NAME="photino-net-utils-bridge-$NPM_VERSION.tgz"
 TGZ="$UI/$TGZ_NAME"
 
+SITE_VERSION="$(cd "$SITE" && node -p "require('./package.json').version")"
+SITE_TGZ_NAME="photino-net-utils-site-$SITE_VERSION.tgz"
+SITE_TGZ="$SITE/$SITE_TGZ_NAME"
+
 if [[ "$SKIP_NPM" -eq 0 ]]; then
     if [[ ! -d "$UI/node_modules" ]]; then
         echo "Installing the npm package dependencies..."
@@ -121,9 +130,13 @@ if [[ "$SKIP_NPM" -eq 0 ]]; then
 
     echo "Packing $TGZ_NAME..."
     (cd "$UI" && npm run pack)
+
+    echo "Packing $SITE_TGZ_NAME..."
+    (cd "$SITE" && npm run pack)
 fi
 
 [[ -f "$TGZ" ]] || { echo "npm tarball not found: $TGZ" >&2; exit 1; }
+[[ -f "$SITE_TGZ" ]] || { echo "npm tarball not found: $SITE_TGZ" >&2; exit 1; }
 
 # cmp is not installed in every bash (Git Bash and MSYS2, for one), so the comparison is a hash:
 # sha256sum, then the macOS shasum, then POSIX cksum.
@@ -137,8 +150,9 @@ while IFS=$'\t' read -r NAME TARGET LIBS UI_DIR; do
     [[ -n "$NAME" ]] || continue
 
     # A target path in the config is relative to this repository, not to wherever the script was
-    # started from.
-    if [[ "$TARGET" = /* ]]; then TARGET_ROOT="$TARGET"; else TARGET_ROOT="$ROOT/$TARGET"; fi
+    # started from. node reports an absolute path already, in POSIX form on Linux and macOS and in
+    # "C:/..." form under MSYS2, where the drive letter would otherwise read as a folder name.
+    if [[ "$TARGET" = /* || "$TARGET" =~ ^[A-Za-z]:/ ]]; then TARGET_ROOT="$TARGET"; else TARGET_ROOT="$ROOT/$TARGET"; fi
 
     if [[ ! -d "$TARGET_ROOT" ]]; then
         echo "Skipping $NAME: $TARGET_ROOT does not exist" >&2
@@ -175,16 +189,40 @@ while IFS=$'\t' read -r NAME TARGET LIBS UI_DIR; do
     done
     cp -f "$TGZ" "$LIB_DIR/$TGZ_NAME"
 
+    for old in "$LIB_DIR"/photino-net-utils-site-*.tgz; do        [[ -e "$old" ]] || continue
+        [[ "$(basename "$old")" == "$SITE_TGZ_NAME" ]] || rm -f "$old"
+    done
+    cp -f "$SITE_TGZ" "$LIB_DIR/$SITE_TGZ_NAME"
+
     APP_UI="$TARGET_ROOT/$UI_DIR"
     APP_MANIFEST="$APP_UI/package.json"
 
     if [[ -f "$APP_MANIFEST" ]]; then
         node "$SET_DEPENDENCY" "$APP_MANIFEST" "$LIB_DIR" "$TGZ_NAME"
+        node "$UPDATE_LOCK" "$APP_UI/package-lock.json" '@photino-net-utils/bridge' "$TGZ"
 
         if [[ "$SKIP_TARGET_INSTALL" -eq 0 ]]; then
             rm -rf "$APP_UI/node_modules/@photino-net-utils/bridge"
             echo "Installing the shared bridge in $APP_UI..."
-            (cd "$APP_UI" && npm install --no-audit --no-fund)
+            (cd "$APP_UI" && npm install --force --no-audit --no-fund)
+        fi
+    fi
+
+    # A project that has a site takes its pages from the shared package, so only its own data travels
+    # with it. The site sits next to the project folder, not inside it.
+    APP_SITE="$TARGET_ROOT/Site"
+    if [[ ! -f "$APP_SITE/package.json" ]]; then
+        APP_SITE="$(dirname "$TARGET_ROOT")/Site"
+    fi
+
+    if [[ -f "$APP_SITE/package.json" ]]; then
+        node "$SET_DEPENDENCY" "$APP_SITE/package.json" "$LIB_DIR" "$SITE_TGZ_NAME" '@photino-net-utils/site'
+        node "$UPDATE_LOCK" "$APP_SITE/package-lock.json" '@photino-net-utils/site' "$SITE_TGZ"
+
+        if [[ "$SKIP_TARGET_INSTALL" -eq 0 ]]; then
+            rm -rf "$APP_SITE/node_modules/@photino-net-utils/site"
+            echo "Installing the shared site in $APP_SITE..."
+            (cd "$APP_SITE" && npm install --force --no-audit --no-fund)
         fi
     fi
 
