@@ -6,9 +6,8 @@ namespace PhotinoNetUtils.Platform;
 
 /// <summary>Starts a native window resize from one of the web-drawn edge handles.</summary>
 /// <remarks>
-///     Photino's own <c>PhotinoWindow.StartResizing</c> does this through the native library on every
-///     platform; an app built on the Rust backend should call that instead. This helper stays
-///     because the stock native library only implements it on Windows.
+///     <see cref="Photino.NET.PhotinoWindow.StartResizing(string)" /> does this through the native
+///     library on every platform, so new code should call that rather than take the window handle here.
 /// </remarks>
 [PublicAPI]
 [SupportedOSPlatform("windows")]
@@ -35,6 +34,8 @@ public static partial class WindowResize
     [LibraryImport("user32.dll", EntryPoint = "SendMessageW")]
     private static partial IntPtr SendMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
 
+    [Obsolete("Call PhotinoWindow.StartResizing(edge) instead; this Win32-only path is kept for " +
+              "callers that only have the window handle.")]
     public static void Begin(IntPtr hWnd, string direction)
     {
         if (hWnd == IntPtr.Zero || !Directions.TryGetValue(direction, out var hitTest))

@@ -6,9 +6,8 @@ namespace PhotinoNetUtils.Platform;
 
 /// <summary>Starts a native window move from the web-drawn title bar.</summary>
 /// <remarks>
-///     Photino's own <c>PhotinoWindow.StartDragging</c> does this through the native library; an app
-///     built on the Rust backend should call that instead. This helper stays because the stock
-///     native library has no drag of its own on Linux.
+///     <see cref="Photino.NET.PhotinoWindow.StartDragging" /> does this through the native library on
+///     Windows and on Linux, so new code should call that rather than take the window handle here.
 /// </remarks>
 [PublicAPI]
 [SupportedOSPlatform("windows")]
@@ -24,6 +23,8 @@ public static partial class WindowDrag
     [LibraryImport("user32.dll", EntryPoint = "SendMessageW")]
     private static partial IntPtr SendMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
 
+    [Obsolete("Call PhotinoWindow.StartDragging() instead; this Win32-only path is kept for callers " +
+              "that only have the window handle.")]
     public static void Begin(IntPtr hWnd)
     {
         if (hWnd == IntPtr.Zero)

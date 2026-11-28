@@ -8,8 +8,8 @@ namespace PhotinoNetUtils;
 
 /// <summary>
 ///     The application icon. Both an <c>.ico</c> (Windows) and a <c>.png</c> (Linux, where GTK cannot
-///     read ICO) are embedded, but Photino's <c>SetIconFile</c>, Win32's <c>LoadImage</c> and
-///     libayatana-appindicator all want a real path, so the suitable one is written to disk on startup.
+///     read ICO) are embedded, but <c>SetIconFile</c>, <c>PhotinoTray</c>, Win32's <c>LoadImage</c> and
+///     an XDG desktop entry all want a real path, so the suitable one is written to disk on startup.
 /// </summary>
 [PublicAPI]
 public static class AppIcon

@@ -8,13 +8,19 @@ using Serilog;
 namespace PhotinoNetUtils.Platform;
 
 /// <summary>
-///     Window chrome on GTK. Photino exposes no widget handle on Linux, so the toplevel is looked up
-///     by its (app-controlled) title and asked to start a compositor-driven move, resize or zoom.
+///     Window chrome on GTK: transparency, client-side framing and compositor-driven state.
 /// </summary>
 /// <remarks>
-///     The compositor does the actual work, which is also what makes this work on Wayland: GDK turns
-///     the request into an xdg_toplevel move/resize and ignores the coordinates, so the values below
-///     only matter on X11.
+///     <para>
+///         Photino's window handle is not enough for these: <c>gtk_widget_unrealize</c>, a titlebar box
+///         and the GDK edge constants are GTK calls the native layer does not wrap, so the toplevel is
+///         looked up by its (app-controlled) title and worked on here.
+///     </para>
+///     <para>
+///         The compositor does the actual work, which is also what makes the move and resize work on
+///         Wayland: GDK turns the request into an xdg_toplevel move/resize and ignores the
+///         coordinates, so the values below only matter on X11.
+///     </para>
 /// </remarks>
 [PublicAPI]
 [SupportedOSPlatform("linux")]
@@ -52,6 +58,7 @@ public static partial class LinuxWindow
     /// </summary>
     public static bool CanPaintCorners => LinuxGtk.CanBeTransparent;
 
+    [Obsolete("Call PhotinoWindow.StartDragging() instead.")]
     public static bool BeginDrag(string title) =>
         LinuxGtk.WithWindow(title, window =>
         {
@@ -59,6 +66,7 @@ public static partial class LinuxWindow
             gtk_window_begin_move_drag(window, LeftButton, x, y, EventTime());
         });
 
+    [Obsolete("Call PhotinoWindow.StartResizing(edge) instead.")]
     public static bool BeginResize(string title, string direction) =>
         Edges.TryGetValue(direction, out var edge) &&
         LinuxGtk.WithWindow(title, window =>
@@ -75,6 +83,7 @@ public static partial class LinuxWindow
     ///     window manager may turn the request into a tile, and the answer only arrives on the next
     ///     configure event — which would otherwise leave the window stuck maximized.
     /// </remarks>
+    [Obsolete("Call PhotinoWindow.SetMaximized(!window.Maximized) instead.")]
     public static bool ToggleMaximize(string title) =>
         Try.Run(() =>
         {
