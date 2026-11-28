@@ -7,10 +7,21 @@ using Serilog;
 namespace PhotinoNetUtils.Platform;
 
 /// <summary>
-///     Global key combinations that call back while the app runs. Windows registers them with the
-///     native layer, which is what the window's message queue manages; the other platforms poll the
-///     keyboard, which is the only thing they offer without a desktop-specific API.
+///     Global key combinations that call back while the app runs.
 /// </summary>
+/// <remarks>
+///     <para>
+///         The combinations are registered with the native layer, which owns them on every platform
+///         now: <c>RegisterHotKey</c> on Windows, a passive X11 grab or the desktop's
+///         <c>GlobalShortcuts</c> portal on Linux, and an event monitor on macOS.
+///     </para>
+///     <para>
+///         A combination another process already owns is refused by the platform. On Windows only,
+///         the fallback polls <c>GetAsyncKeyState</c>, so the shortcut still fires — at the cost of
+///         firing while the other application has the focus. The other platforms have no equivalent
+///         that works without the compositor's consent, so a refused combination simply stays inert.
+///     </para>
+/// </remarks>
 [PublicAPI]
 public static partial class GlobalHotkey
 {
@@ -18,6 +29,8 @@ public static partial class GlobalHotkey
     private const int NativeIdBase = 0x5940;
 
     private static readonly HashSet<int> NativeIds = [];
+
+    /// <summary>The virtual key codes the Win32 polling fallback needs; the native parser knows the rest.</summary>
     private static readonly Dictionary<string, int> Keys = new(StringComparer.OrdinalIgnoreCase)
     {
         ["ctrl"] = 0x11,
@@ -46,14 +59,14 @@ public static partial class GlobalHotkey
     private static CancellationTokenSource? _stop;
 
     /// <summary>
-    ///     Starts polling <paramref name="combinations" />, several of them separated by "|", and calls
+    ///     Registers <paramref name="combinations" />, several of them separated by "|", and calls
     ///     <paramref name="onPressed" /> whenever one of them is pressed. An empty value stops the
-    ///     polling, so the same call turns the shortcut off again.
+    ///     registration, so the same call turns the shortcut off again.
     /// </summary>
     public static void Apply(string? combinations, Action onPressed) =>
         Apply(Split(combinations), onPressed);
 
-    /// <summary>Starts polling every combination; each one calls <paramref name="onPressed" /> on its own.</summary>
+    /// <summary>Registers every combination; each one calls <paramref name="onPressed" /> on its own.</summary>
     public static void Apply(IEnumerable<string> combinations, Action onPressed)
     {
         Stop();
@@ -66,18 +79,6 @@ public static partial class GlobalHotkey
         if (lines.Length == 0)
             return;
 
-        if (OperatingSystem.IsLinux())
-        {
-            StartLinux(lines, onPressed);
-            return;
-        }
-
-        if (!OperatingSystem.IsWindows())
-            return;
-
-        // Windows can register the combination itself, which costs no polling; a combination it
-        // refuses (another process owns it, or it names a key this helper cannot express) falls back
-        // to the polling loop below.
         var native = new List<int>(lines.Length);
         var registered = true;
 
@@ -101,8 +102,13 @@ public static partial class GlobalHotkey
             return;
         }
 
+        // One refused combination drops the whole set: the app gets the shortcut it asked for or
+        // none, rather than a subset that changes with whatever another application happens to hold.
         foreach (var id in native)
             PhotinoHotkey.Unregister(id);
+
+        if (!OperatingSystem.IsWindows())
+            return;
 
         var keys = lines.Select(WindowsKeys).OfType<int[]>().ToArray();
         if (keys.Length == 0)
@@ -185,142 +191,6 @@ public static partial class GlobalHotkey
         _stop?.Dispose();
         _stop = null;
     }
-
-    /// <summary>
-    ///     X11 keeps the keyboard state in the server, so <c>XQueryKeymap</c> polls it the same way
-    ///     the Windows loop uses <c>GetAsyncKeyState</c>. A Wayland session only answers while
-    ///     XWayland has the focus, so the combination may stay inert there; nothing fails.
-    /// </summary>
-    [SupportedOSPlatform("linux")]
-    private static void StartLinux(IEnumerable<string> combinations, Action onPressed)
-    {
-        var names = combinations.Select(LinuxNames).OfType<string[]>().ToArray();
-        if (names.Length == 0)
-            return;
-
-        _stop = new();
-        var token = _stop.Token;
-
-        _ = Task.Run(() =>
-        {
-            // A Wayland-only machine may not even have libX11; a missing hotkey is not an error.
-            var display = IntPtr.Zero;
-
-            try
-            {
-                display = XOpenDisplay(null);
-                if (display == IntPtr.Zero)
-                    return;
-
-                var keys = names
-                    .Select(parts => parts.Select(name => XKeysymToKeycode(display, XStringToKeysym(name))).ToArray())
-                    .Where(codes => codes.All(code => code != 0))
-                    .ToArray();
-
-                if (keys.Length == 0)
-                    return;
-
-                var wasDown = new bool[keys.Length];
-                var state = new byte[32];
-
-                while (!token.IsCancellationRequested)
-                {
-                    XQueryKeymap(display, state);
-
-                    for (var index = 0; index < keys.Length; index++)
-                    {
-                        var down = keys[index].All(code => (state[code >> 3] & 1 << (code & 7)) != 0);
-
-                        if (down && !wasDown[index])
-                        {
-                            wasDown[index] = true;
-                            onPressed();
-                        }
-                        else if (!down)
-                            wasDown[index] = false;
-                    }
-
-                    Thread.Sleep(80);
-                }
-            }
-            catch (Exception ex)
-            {
-                Log.Debug(ex, "Could not poll the global hotkey");
-            }
-            finally
-            {
-                if (display != IntPtr.Zero)
-                    XCloseDisplay(display);
-            }
-        }, token);
-    }
-
-    /// <summary>The X11 keysym names of one combination, or null when a part has none.</summary>
-    [SupportedOSPlatform("linux")]
-    private static string[]? LinuxNames(string combination)
-    {
-        var names = new List<string>();
-
-        foreach (var part in combination.Split('+',
-                     StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-        {
-            if (LinuxKeyName(part) is not { } name)
-                return null;
-
-            names.Add(name);
-        }
-
-        return names.Count == 0 ? null : [.. names];
-    }
-
-    /// <summary>The X11 keysym name for one part of the combination.</summary>
-    private static string? LinuxKeyName(string part)
-    {
-        if (part.Length == 1 && char.IsLetterOrDigit(part[0]))
-            return char.ToLowerInvariant(part[0]).ToString();
-
-        if (part.Length is >= 2 and <= 3 && part[0] is 'f' or 'F'
-                                         && int.TryParse(part[1..], out var function) && function is >= 1 and <= 24)
-            return $"F{function}";
-
-        return part.ToLowerInvariant() switch
-        {
-            "ctrl" or "control" => "Control_L",
-            "shift" => "Shift_L",
-            "alt" => "Alt_L",
-            "win" or "meta" or "super" => "Super_L",
-            "space" => "space",
-            "enter" or "return" => "Return",
-            "tab" => "Tab",
-            "escape" or "esc" => "Escape",
-            "insert" => "Insert",
-            "delete" => "Delete",
-            "home" => "Home",
-            "end" => "End",
-            "pageup" => "Prior",
-            "pagedown" => "Next",
-            "up" => "Up",
-            "down" => "Down",
-            "left" => "Left",
-            "right" => "Right",
-            _ => null
-        };
-    }
-
-    [LibraryImport("libX11.so.6", StringMarshalling = StringMarshalling.Utf8)]
-    private static partial IntPtr XOpenDisplay(string? name);
-
-    [LibraryImport("libX11.so.6")]
-    private static partial int XCloseDisplay(IntPtr display);
-
-    [LibraryImport("libX11.so.6", StringMarshalling = StringMarshalling.Utf8)]
-    private static partial ulong XStringToKeysym(string name);
-
-    [LibraryImport("libX11.so.6")]
-    private static partial byte XKeysymToKeycode(IntPtr display, ulong keysym);
-
-    [LibraryImport("libX11.so.6")]
-    private static partial int XQueryKeymap(IntPtr display, byte[] keys);
 
     [DllImport("user32.dll")]
     private static extern short GetAsyncKeyState(int virtualKey);
