@@ -18,9 +18,9 @@ namespace PhotinoNetUtils.Hosting;
 ///     address — and no second transport to keep in step.
 /// </summary>
 /// <remarks>
-///     The handler runs on the window's own thread, so keep the work short or async; a slow answer
-///     holds the interface. Push events stay on the web-message channel: a scheme can only answer,
-///     it cannot call the page.
+///     Calls and data routes answer later, on a thread-pool thread, so a slow handler never holds the
+///     thread the browser asked on; files are handed over as a path and streamed by the native layer.
+///     Push events stay on the web-message channel: a scheme can only answer, it cannot call the page.
 /// </remarks>
 [PublicAPI]
 public sealed class SchemeServer
@@ -112,8 +112,8 @@ public sealed class SchemeServer
     }
 
     /// <summary>The handler to register with <see cref="PhotinoWindow.RegisterResourceHandler" />.</summary>
-    public Stream? Handle(object sender, string method, string url, string requestHeaders, ReadOnlyMemory<byte> body,
-                          out int statusCode, out string responseHeaders)
+    public PhotinoResourceResponse? Handle(object sender, ulong requestId, string method, string url,
+                                           string requestHeaders, ReadOnlyMemory<byte> body)
     {
         try
         {
@@ -123,98 +123,118 @@ public sealed class SchemeServer
             Log.Debug("scheme {Method} {Path}", method, uri.PathAndQuery);
 
             if (path.Equals("/rpc", StringComparison.Ordinal) || path.StartsWith("/rpc/", StringComparison.Ordinal))
-                return Call(method, body, out statusCode, out responseHeaders);
+                return Call(requestId, method, body);
 
             if (_data is not null && path.StartsWith("/data/", StringComparison.Ordinal))
-                return Forward(method, uri, requestHeaders, body, out statusCode, out responseHeaders);
+                return Forward(requestId, method, uri, requestHeaders, body);
 
-            return File(path, out statusCode, out responseHeaders);
+            return File(path);
         }
         catch (Exception ex)
         {
             Log.Warning(ex, "Scheme request for {Url} failed", url);
-            return Error(500, "Internal Server Error", out statusCode, out responseHeaders);
+            return Error(500, "Internal Server Error");
         }
     }
 
-    /// <summary>Answers one bridge message with the envelope the page expects back.</summary>
-    private Stream? Call(string method, ReadOnlyMemory<byte> body, out int statusCode, out string responseHeaders)
+    /// <summary>
+    ///     Starts the bridge on a worker thread and answers when it is done, so the page's thread is
+    ///     free while a handler works.
+    /// </summary>
+    private PhotinoResourceResponse? Call(ulong requestId, string method, ReadOnlyMemory<byte> body)
     {
         if (!string.Equals(method, "POST", StringComparison.OrdinalIgnoreCase))
-            return Error(405, "Method Not Allowed", out statusCode, out responseHeaders);
+            return Error(405, "Method Not Allowed");
 
         var request = body.IsEmpty ? "{}" : Encoding.UTF8.GetString(body.Span);
 
-        string? reply;
-
-        try
+        _ = Task.Run(async () =>
         {
-            reply = NativeBridge.HandleAndReplyAsync(_window, request).GetAwaiter().GetResult();
-        }
-        catch (Exception ex)
-        {
-            Log.Error(ex, "Scheme call failed");
-            return Error(500, "Internal Server Error", out statusCode, out responseHeaders);
-        }
+            try
+            {
+                var reply = await NativeBridge.HandleAndReplyAsync(_window, request);
 
-        statusCode = 200;
-        responseHeaders = "Content-Type: application/json; charset=utf-8\r\nCache-Control: no-store";
+                Reply(requestId, new PhotinoResourceResponse
+                {
+                    Headers = "Content-Type: application/json; charset=utf-8\r\nCache-Control: no-store",
+                    Body = new MemoryStream(Encoding.UTF8.GetBytes(reply ?? "null"))
+                });
+            }
+            catch (Exception ex)
+            {
+                Log.Error(ex, "Scheme call failed");
+                Reply(requestId, Error(500, "Internal Server Error"));
+            }
+        });
 
-        return new MemoryStream(Encoding.UTF8.GetBytes(reply ?? "null"));
+        // The answer is sent above; the browser waits for it on the request that was left open.
+        return null;
     }
 
-    /// <summary>One request for the app's data routes, answered by the pipeline behind them.</summary>
-    private Stream? Forward(string method, Uri uri, string requestHeaders, ReadOnlyMemory<byte> body,
-                            out int statusCode, out string responseHeaders)
+    /// <summary>One request for the app's data routes, forwarded and answered when the pipeline is.</summary>
+    private PhotinoResourceResponse? Forward(ulong requestId, string method, Uri uri, string requestHeaders,
+                                             ReadOnlyMemory<byte> body)
     {
         var target = uri.PathAndQuery["/data/".Length..];
 
-        using var request = new HttpRequestMessage(new HttpMethod(method), target);
-
-        if (!body.IsEmpty)
-            request.Content = new ByteArrayContent(body.ToArray());
-
-        foreach (var line in (requestHeaders ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        _ = Task.Run(async () =>
         {
-            var colon = line.IndexOf(':');
+            try
+            {
+                using var request = new HttpRequestMessage(new HttpMethod(method), target);
 
-            if (colon <= 0)
-                continue;
+                if (!body.IsEmpty)
+                    request.Content = new ByteArrayContent(body.ToArray());
 
-            var name = line[..colon].Trim();
+                foreach (var line in (requestHeaders ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries))
+                {
+                    var colon = line.IndexOf(':');
 
-            if (name.Equals("Host", StringComparison.OrdinalIgnoreCase) ||
-                name.Equals("Content-Length", StringComparison.OrdinalIgnoreCase) ||
-                name.Equals("Connection", StringComparison.OrdinalIgnoreCase))
-                continue;
+                    if (colon <= 0)
+                        continue;
 
-            var value = line[(colon + 1)..].Trim();
+                    var name = line[..colon].Trim();
 
-            if (!request.Headers.TryAddWithoutValidation(name, value))
-                request.Content?.Headers.TryAddWithoutValidation(name, value);
-        }
+                    if (name.Equals("Host", StringComparison.OrdinalIgnoreCase) ||
+                        name.Equals("Content-Length", StringComparison.OrdinalIgnoreCase) ||
+                        name.Equals("Connection", StringComparison.OrdinalIgnoreCase))
+                        continue;
 
-        using var response = _data!.Send(request, HttpCompletionOption.ResponseContentRead);
-        using var memory = new MemoryStream();
-        response.Content.ReadAsStream().CopyTo(memory);
+                    var value = line[(colon + 1)..].Trim();
 
-        var bytes = memory.ToArray();
-        var headers = new StringBuilder();
+                    if (!request.Headers.TryAddWithoutValidation(name, value))
+                        request.Content?.Headers.TryAddWithoutValidation(name, value);
+                }
 
-        foreach (var header in response.Headers)
-            headers.Append(header.Key).Append(": ").AppendJoin(", ", header.Value).Append("\r\n");
+                using var response = await _data!.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
+                var bytes = await response.Content.ReadAsByteArrayAsync();
+                var headers = new StringBuilder();
 
-        foreach (var header in response.Content.Headers)
-            headers.Append(header.Key).Append(": ").AppendJoin(", ", header.Value).Append("\r\n");
+                foreach (var header in response.Headers)
+                    headers.Append(header.Key).Append(": ").AppendJoin(", ", header.Value).Append("\r\n");
 
-        statusCode = (int)response.StatusCode;
-        responseHeaders = headers.ToString();
+                foreach (var header in response.Content.Headers)
+                    headers.Append(header.Key).Append(": ").AppendJoin(", ", header.Value).Append("\r\n");
 
-        return new MemoryStream(bytes);
+                Reply(requestId, new PhotinoResourceResponse
+                {
+                    StatusCode = (int)response.StatusCode,
+                    Headers = headers.ToString(),
+                    Body = new MemoryStream(bytes)
+                });
+            }
+            catch (Exception ex)
+            {
+                Log.Warning(ex, "Scheme data request for {Path} failed", target);
+                Reply(requestId, Error(502, "Bad Gateway"));
+            }
+        });
+
+        return null;
     }
 
     /// <summary>One file from the embedded copy or the folder that overrides it.</summary>
-    private Stream? File(string path, out int statusCode, out string responseHeaders)
+    private PhotinoResourceResponse? File(string path)
     {
         var relative = path.TrimStart('/');
 
@@ -223,7 +243,7 @@ public sealed class SchemeServer
             relative = "index.html";
 
         if (relative.Contains("..", StringComparison.Ordinal) || Path.IsPathRooted(relative))
-            return Error(400, "Bad Request", out statusCode, out responseHeaders);
+            return Error(400, "Bad Request");
 
         var file = _files.GetFileInfo(relative);
 
@@ -234,14 +254,9 @@ public sealed class SchemeServer
             file = _files.GetFileInfo(relative);
 
             if (!file.Exists || file.IsDirectory)
-                return Error(404, "Not Found", out statusCode, out responseHeaders);
+                return Error(404, "Not Found");
         }
 
-        using var stream = file.CreateReadStream();
-        using var memory = new MemoryStream();
-        stream.CopyTo(memory);
-
-        var bytes = memory.ToArray();
         var contentType = _contentTypes.TryGetContentType(relative, out var known) ? known : "application/octet-stream";
 
         // The bundler fingerprints everything under assets/, so those never change under one name.
@@ -249,18 +264,43 @@ public sealed class SchemeServer
             ? "public, max-age=31536000, immutable"
             : "no-cache";
 
-        statusCode = 200;
-        responseHeaders =
-            $"Content-Type: {contentType}\r\nContent-Length: {bytes.Length}\r\nCache-Control: {cache}";
+        var headers = $"Content-Type: {contentType}\r\nCache-Control: {cache}";
 
-        return new MemoryStream(bytes);
+        // A file on disk is streamed by the native layer; one that only exists inside the assembly
+        // has to be read here.
+        if (file.PhysicalPath is { Length: > 0 } physical)
+            return new PhotinoResourceResponse
+            {
+                Headers = $"{headers}\r\nContent-Length: {file.Length}",
+                FilePath = physical
+            };
+
+        return new PhotinoResourceResponse
+        {
+            Headers = $"{headers}\r\nContent-Length: {file.Length}",
+            Body = file.CreateReadStream()
+        };
     }
 
-    private static Stream Error(int status, string reason, out int statusCode, out string responseHeaders)
+    /// <summary>Sends an answer for a request that was left open, and never throws into the pool.</summary>
+    private static void Reply(ulong requestId, PhotinoResourceResponse? response)
     {
-        statusCode = status;
-        responseHeaders = "Content-Type: application/json; charset=utf-8\r\nCache-Control: no-store";
-
-        return new MemoryStream(Encoding.UTF8.GetBytes($"{{\"ok\":false,\"error\":\"{reason}\"}}"));
+        try
+        {
+            if (response is not null)
+                PhotinoWindow.ReplyResource(requestId, response);
+        }
+        catch (Exception ex)
+        {
+            Log.Warning(ex, "Could not answer scheme request {Request}", requestId);
+        }
     }
+
+    private static PhotinoResourceResponse Error(int status, string reason) =>
+        new()
+        {
+            StatusCode = status,
+            Headers = "Content-Type: application/json; charset=utf-8\r\nCache-Control: no-store",
+            Body = new MemoryStream(Encoding.UTF8.GetBytes($"{{\"ok\":false,\"error\":\"{reason}\"}}"))
+        };
 }
