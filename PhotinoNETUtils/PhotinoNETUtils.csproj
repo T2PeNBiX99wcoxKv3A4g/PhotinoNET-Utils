@@ -51,8 +51,9 @@
              notifications, shortcuts, hot keys, StartResizing and the Linux window handle this library
              and its consumers use, plus the scheme response with headers and ranges and the UTF-8 start
              URL the package build gets wrong. Its native half is
-             https://github.com/T2PeNBiX99wcoxKv3A4g/photino.Native.rs. The nuget.org package of the
-             same name is a different build and is not a substitute. -->
+             https://github.com/T2PeNBiX99wcoxKv3A4g/photino.Native.rs, which is built from source and
+             copied beside the app instead of coming from a package. The nuget.org package of the same
+             name is a different build and is not a substitute. -->
         <Reference Include="Photino.NET">
             <HintPath>Libs\Photino.NET.dll</HintPath>
         </Reference>
