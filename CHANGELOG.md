@@ -1,5 +1,51 @@
 # Changelog
 
+## [0.46.2](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/compare/v0.46.1..v0.46.2) - 2026-11-28
+
+### 🚜 Refactor
+
+- The tray belongs to Photino.NET now - ([1ca4aca](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/1ca4aca2b172a27d79d9d4659d9c340203352302))
+- Drop the notification service; Photino.NET owns it now - ([d257096](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/d2570965074062aeb9fa80ee6a1aad16006c2fd5))
+- Notifications and shortcuts through the native layer - ([f616773](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/f6167736bff90c5b9a0de43988159d36ae97c867))
+
+### ⚙️ Miscellaneous Tasks
+
+- Fix the dumb issue by the ai - ([47acab2](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/47acab2aa48d07e6ba8f5a72f26ec8ce2204664d))
+
+
+## [0.46.1](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/compare/v0.46.0..v0.46.1) - 2026-11-28
+
+### 🚜 Refactor
+
+- Maximize through PhotinoWindow, and drop WindowZoom - ([16bac1e](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/16bac1e5fa05453aab174983b3495204b5d0ff74))
+
+
+## [0.46.0](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/compare/v0.45.0..v0.46.0) - 2026-11-28
+
+### ⛰️  Features
+
+- Listen on a Unix domain socket instead of a port - ([ae5ab3b](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/ae5ab3b2d4cc97b5dd53fcd31c31514884cac655))
+- Serve the interface and its calls from one scheme - ([b9358dd](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/b9358ddf11e8650f13fd2e56f66244c19d8256cc))
+
+### 📚 Documentation
+
+- *(localization)* Show the key form the generator accepts - ([ff1164a](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/ff1164a92835c613f52647fb9c123ab2f099c40a))
+
+### ⚙️ Miscellaneous Tasks
+
+- *(photino)* Rebuild against the fork with the popup and script features - ([482fd9a](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/482fd9acff6533fc34e2eadfe2b7546534d485e2))
+- *(photino)* Rebuild against the fork with the merged features - ([e6952f3](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/e6952f3c737efab9efdff90b7780cc8da860c991))
+- *(photino)* Rebuild the shared library against the updated fork - ([ba9ca4f](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/ba9ca4fc05cb27bc9104e57879634ee511af177a))
+
+### Action
+
+- Update version and update `CHANGELOG.md` - ([d8830a9](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/d8830a9a9fe90d19f6a7be849dbb0aa9b4e58443))
+
+### Build
+
+- *(photino)* Build against our fork instead of the package - ([09d7d1a](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/09d7d1ab6d05497987be7045373814cf15db9368))
+
+
 ## [0.45.0](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/compare/v0.44.3..v0.45.0) - 2026-11-24
 
 ### ⛰️  Features
