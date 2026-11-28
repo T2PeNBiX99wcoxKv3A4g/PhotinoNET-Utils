@@ -60,7 +60,11 @@
         <PackageReference Include="JetBrains.Annotations" Version="2026.2.0"/>
         <PackageReference Include="Microsoft.Data.Sqlite" Version="11.0.0"/>
         <PackageReference Include="Microsoft.Extensions.FileProviders.Embedded" Version="11.0.0"/>
-        <PackageReference Include="Photino.NET" Version="4.0.16"/>
+        <!-- The fork, not the package: it carries the fixes this library needs (scheme responses with
+             headers and ranges, and the UTF-8 start URL that used to corrupt the heap). -->
+        <Reference Include="Photino.NET">
+            <HintPath>Libs\Photino.NET.dll</HintPath>
+        </Reference>
         <PackageReference Include="securifybv.ShellLink" Version="0.1.0"/>
         <PackageReference Include="Serilog" Version="4.4.0"/>
         <PackageReference Include="Serilog.Sinks.Console" Version="6.1.1"/>
