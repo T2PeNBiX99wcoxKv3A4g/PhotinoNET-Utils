@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.50.1](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/compare/v0.50.0..v0.50.1) - 2026-11-29
+
+### 🐛 Bug Fixes
+
+- *(linux)* Keep Hyprland reachable when its signature is stale - ([406d43c](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/406d43cca237460394303ec17da75f19c0c00bf0))
+- *(linux)* Find Hyprland's socket without the session variable - ([74c4eaf](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/74c4eafcee26a768878f6d9fafc7d0d4e8b5f3d3))
+
+### Action
+
+- Update version and update `CHANGELOG.md` - ([4ed9fec](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/4ed9fec11fa7a58269692407b68455624957ad0a))
+
+
 ## [0.50.0](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/compare/v0.49.0..v0.50.0) - 2026-11-29
 
 ### ⛰️  Features
