@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.52.0](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/compare/v0.51.0..v0.52.0) - 2026-11-29
+
+### ⛰️  Features
+
+- *(window)* Hold queued events while a page is suspended - ([cddc194](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/cddc19439b30fccd03dc491c27719f8f6d8d275c))
+
+### 🐛 Bug Fixes
+
+- *(messaging)* Stop escaping non-ASCII in the pushed JSON - ([2657256](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/2657256ba0dc863a70a6d383938b9563e52a1180))
+
+### Action
+
+- Update version and update `CHANGELOG.md` - ([555f95e](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/555f95ead9d1398bff676d2f6cf7d2c4e9e1257f))
+
+
 ## [0.51.0](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/compare/v0.50.1..v0.51.0) - 2026-11-29
 
 ### ⛰️  Features
