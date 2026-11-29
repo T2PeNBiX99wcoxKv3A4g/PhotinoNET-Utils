@@ -1,3 +1,4 @@
+using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
@@ -157,8 +158,23 @@ public static class NativeBridge
 internal static class NativeJson
 {
     private static JsonSerializerContext? _context;
+    private static JsonSerializerOptions? _options;
 
-    public static void Use(JsonSerializerContext context) => _context = context;
+    /// <summary>
+    ///     Keeps the app's naming policy, converters and ignore rules, but stops the default encoder
+    ///     from escaping every non-ASCII character. The payload only ever reaches the web view as a
+    ///     JSON string that is parsed with <c>JSON.parse</c>, so relaxed escaping is safe, and it
+    ///     keeps the native log readable instead of a wall of <c>\uXXXX</c>.
+    /// </summary>
+    public static void Use(JsonSerializerContext context)
+    {
+        _context = context;
+        _options = new JsonSerializerOptions(context.Options)
+        {
+            TypeInfoResolver = context,
+            Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+        };
+    }
 
     /// <summary>Converts a registered payload into the <see cref="JsonElement" /> the envelope embeds.</summary>
     public static JsonElement? ToElement(object? value) =>
@@ -166,11 +182,11 @@ internal static class NativeJson
 
     /// <summary>Resolves the type info for a registered type, or throws when it was never registered.</summary>
     public static JsonTypeInfo TypeInfo(Type type) =>
-        _context?.GetTypeInfo(type) ?? throw NotRegistered(type);
+        _options?.GetTypeInfo(type) ?? throw NotRegistered(type);
 
     /// <summary>Typed overload of <see cref="TypeInfo(Type)" />, for deserializing a payload.</summary>
     public static JsonTypeInfo<T> TypeInfo<T>() =>
-        _context?.GetTypeInfo(typeof(T)) as JsonTypeInfo<T> ?? throw NotRegistered(typeof(T));
+        _options?.GetTypeInfo(typeof(T)) as JsonTypeInfo<T> ?? throw NotRegistered(typeof(T));
 
     public static string Serialize(NativeResponse response) =>
         JsonSerializer.Serialize(response, TypeInfo<NativeResponse>());
