@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.50.0](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/compare/v0.49.0..v0.50.0) - 2026-11-29
+
+### ⛰️  Features
+
+- *(linux)* Say whether the session can show a tray icon - ([14356ba](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/14356ba088fd77f1bd9824e275795cdc3f55c265))
+
+### 🐛 Bug Fixes
+
+- *(linux)* Keep libayatana's deprecation notice out of the warning log - ([38523bb](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/38523bb1d6a7d467d64e0449bf6f076105a8086d))
+- *(linux)* Set the custom titlebar before GTK realises the window - ([b0f2ffc](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/b0f2ffcf765bdc4ff0d36d49dc5368374ae0bd9c))
+
+### ⚙️ Miscellaneous Tasks
+
+- Update Photino binaries to the profile and prewarm build - ([b2ac177](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/b2ac177a233f2aeee0e6a0e970756676a6b0fa37))
+
+### Action
+
+- Update version and update `CHANGELOG.md` - ([4b1fdbf](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/4b1fdbfdd5cbe5212bfc6300c4d1c41b9055554f))
+
+
 ## [0.49.0](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/compare/v0.48.0..v0.49.0) - 2026-11-28
 
 ### ⛰️  Features
