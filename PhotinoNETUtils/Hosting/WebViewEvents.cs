@@ -79,40 +79,51 @@ public static class WebViewEvents
         Send(message, type);
     }
 
-    private static Task<NativeResponse?> HandleMessageAsync(NativeContext context) =>
-        context.Request.Type switch
+    private static Task<NativeResponse?> HandleMessageAsync(NativeContext context)
+    {
+        // A second window shares this singleton, so its commands belong to it, not to the window
+        // the event stream is attached to.
+        var window = context.Window ?? _window;
+
+        return context.Request.Type switch
         {
-            "app.ready" => Task.FromResult(MarkReady()),
+            "app.ready" => Task.FromResult(MarkReady(context.Window)),
             "window.minimize" => Run(() =>
             {
-                if (_window is { } window)
-                    window.Invoke(() => window.SetMinimized(true));
+                if (window is { } target)
+                    target.Invoke(() => target.SetMinimized(true));
             }),
             "window.toggleMaximize" => Run(() =>
             {
-                if (_window is { } window)
-                    window.Invoke(() => ToggleMaximize(window));
+                if (window is { } target)
+                    target.Invoke(() => ToggleMaximize(target));
             }),
             "window.close" => Run(() =>
             {
-                if (_window is { } window)
-                    window.Invoke(() => window.Close());
+                if (window is { } target)
+                    target.Invoke(() => target.Close());
             }),
             "window.drag" => Run(() =>
             {
-                if (_window is { } window)
-                    window.Invoke(() => BeginDrag(window));
+                if (window is { } target)
+                    target.Invoke(() => BeginDrag(target));
             }),
             "window.resize" => Run(() =>
             {
-                if (_window is { } window)
-                    window.Invoke(() => BeginResize(window, context));
+                if (window is { } target)
+                    target.Invoke(() => BeginResize(target, context));
             }),
             _ => Task.FromResult<NativeResponse?>(null)
         };
+    }
 
-    private static NativeResponse? MarkReady()
+    private static NativeResponse? MarkReady(PhotinoWindow? sender)
     {
+        // A picker window reports ready too; only the attached window's report means the events
+        // that were queued for it can be delivered.
+        if (sender is not null && _window is not null && !ReferenceEquals(sender, _window))
+            return null;
+
         KeyValuePair<string, string>[] pending;
 
         lock (Gate)
@@ -133,7 +144,11 @@ public static class WebViewEvents
     {
         var maximized = !window.Maximized;
         window.SetMaximized(maximized);
-        Notify("window.state", new WindowStatePayload(maximized));
+
+        // The state event belongs to the window that asked, and only the attached one has a queue
+        // that keeps it until its page is ready.
+        if (ReferenceEquals(window, _window))
+            Notify("window.state", new WindowStatePayload(maximized));
     }
 
     private static void BeginDrag(PhotinoWindow window) => window.StartDragging();
