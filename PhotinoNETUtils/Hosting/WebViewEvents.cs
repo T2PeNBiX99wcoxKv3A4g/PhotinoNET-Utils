@@ -60,6 +60,16 @@ public static class WebViewEvents
     }
 
     /// <summary>
+    ///     Stops delivering until the page reports ready again. The queued events are kept, so a
+    ///     suspended page can catch up when it comes back.
+    /// </summary>
+    public static void Hold()
+    {
+        lock (Gate)
+            _ready = false;
+    }
+
+    /// <summary>
     ///     Pushes an event, or holds the newest one of its type until the page reports ready. Safe from
     ///     any thread, including before the window exists.
     /// </summary>
