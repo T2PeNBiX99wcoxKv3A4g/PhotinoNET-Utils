@@ -497,7 +497,14 @@ if (LinuxHyprland.Resize(window.Title, width, height))
 
 It returns false on any other desktop, so the usual `window.SetSize()` + `window.Center()` path can
 stay behind it untouched. The window is centred again as well, since a compositor-side resize grows
-it from the top-left corner.
+it from the top-left corner; that centring is best effort, because Hyprland answers with an `info:`
+line for a window it did not move.
+
+The socket is the one `HYPRLAND_INSTANCE_SIGNATURE` names. A process started without the session's
+environment — an ssh shell, a user service activated on its own — uses the single socket under
+`XDG_RUNTIME_DIR/hypr` instead, or the newest one when a dead instance left its directory behind.
+That is why `IsAvailable` is a question of "can Hyprland be reached", not "is this process inside the
+session".
 
 The same socket answers questions, so a window that has to appear next to the pointer — which
 Wayland hides from clients — can be put there as well:

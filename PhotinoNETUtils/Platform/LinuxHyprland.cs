@@ -40,13 +40,20 @@ public static class LinuxHyprland
     ///     Resizes the toplevel with this exact title to <paramref name="width" /> by
     ///     <paramref name="height" /> and puts it back in the middle of the screen, since a
     ///     compositor-side resize grows the window from its top-left corner. False when Hyprland could
-    ///     not be asked, in which case the caller has to settle for the hint it already gave.
+    ///     not be asked, in which case the caller has to settle for the hint it already gave. The
+    ///     centring is best effort: Hyprland answers with an <c>info:</c> line for a window it did not
+    ///     move, which is not a failed resize.
     /// </summary>
     public static bool Resize(string title, int width, int height) =>
         Run(title, window =>
-            Dispatch(window.Socket,
-                $"hl.dsp.window.resize({{ window = \"{window.Selector}\", x = {width}, y = {height}, relative = false }})") &&
-            Dispatch(window.Socket, $"hl.dsp.window.center({{ window = \"{window.Selector}\" }})"));
+        {
+            var resized = Dispatch(window.Socket,
+                $"hl.dsp.window.resize({{ window = \"{window.Selector}\", x = {width}, y = {height}, relative = false }})");
+
+            Dispatch(window.Socket, $"hl.dsp.window.center({{ window = \"{window.Selector}\" }})");
+
+            return resized;
+        });
 
     /// <summary>
     ///     Puts the toplevel with this exact title <paramref name="offset" /> pixels down and to the
@@ -72,57 +79,69 @@ public static class LinuxHyprland
         // The variable is what Hyprland exports into the processes a session starts, and what hyprctl
         // insists on. A process started from elsewhere — an ssh session, a user service that was
         // activated without the session's environment — can still find the one socket there is.
-        if (Environment.GetEnvironmentVariable(InstanceVariable) is not { Length: > 0 } signature)
-            return FindOnlySocket();
-
-        // Hyprland moved its sockets from /tmp into the runtime directory; both are worth trying.
-        foreach (var root in new[]
-                 {
-                     Environment.GetEnvironmentVariable("XDG_RUNTIME_DIR"), "/tmp"
-                 })
+        if (Environment.GetEnvironmentVariable(InstanceVariable) is { Length: > 0 } signature)
         {
-            if (string.IsNullOrEmpty(root))
-                continue;
+            foreach (var root in Roots())
+            {
+                var socket = Path.Combine(root, "hypr", signature, SocketName);
+                if (File.Exists(socket))
+                    return socket;
+            }
 
-            var socket = Path.Combine(root, "hypr", signature, SocketName);
-            if (File.Exists(socket))
-                return socket;
+            // A shell that outlived a compositor restart still carries the old signature, and its
+            // socket directory went away with the instance, so the scan below is the only way back.
+            Log.Debug("Hyprland's socket for {Signature} is gone; looking for the running one", signature);
+        }
+        else
+        {
+            Log.Debug("Hyprland's session variable is not set; looking for the only socket");
         }
 
-        Log.Debug("Hyprland is running but its command socket was not found");
-        return null;
+        return FindOnlySocket();
+    }
+
+    /// <summary>Hyprland moved its sockets from <c>/tmp</c> into the runtime directory; both are worth trying.</summary>
+    private static IEnumerable<string> Roots()
+    {
+        if (Environment.GetEnvironmentVariable("XDG_RUNTIME_DIR") is { Length: > 0 } runtime)
+            yield return runtime;
+
+        yield return "/tmp";
     }
 
     /// <summary>
-    ///     The socket of the session when its signature is unknown: there is normally exactly one, and
-    ///     with several the one written to most recently is the running one.
+    ///     The socket of the session when its signature is unknown or gone: there is normally exactly
+    ///     one, and with several the one written to most recently is the running one.
     /// </summary>
     private static string? FindOnlySocket()
     {
-        var root = Environment.GetEnvironmentVariable("XDG_RUNTIME_DIR");
-
-        if (string.IsNullOrEmpty(root))
-            return null;
-
-        var sessions = Path.Combine(root, "hypr");
-
-        if (!Directory.Exists(sessions))
-            return null;
-
-        var socket = Try.Run(() => Directory.EnumerateDirectories(sessions)
+        var sockets = Try.Run(() => Roots()
+            .Select(root => Path.Combine(root, "hypr"))
+            .Where(Directory.Exists)
+            .SelectMany(Directory.EnumerateDirectories)
             .Select(directory => Path.Combine(directory, SocketName))
             .Where(File.Exists)
             .OrderByDescending(File.GetLastWriteTimeUtc)
-            .FirstOrDefault()).GetOrElse(ex =>
+            .ToArray()).GetOrElse(ex =>
         {
             Log.Debug(ex, "Hyprland's sockets could not be listed");
-            return null;
+            return [];
         });
 
-        if (socket is null)
+        if (sockets.Length == 0)
+        {
             Log.Debug("Hyprland is running but its command socket was not found");
+            return null;
+        }
 
-        return socket;
+        if (sockets.Length == 1)
+        {
+            Log.Debug("Using Hyprland's socket {Socket}", sockets[0]);
+            return sockets[0];
+        }
+
+        Log.Debug("Hyprland has {Count} sockets; using the newest, {Socket}", sockets.Length, sockets[0]);
+        return sockets[0];
     }
 
     /// <summary>Runs a dispatch for one window, turning every way it can fail into a plain false.</summary>
