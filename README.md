@@ -245,7 +245,13 @@ WebViewEvents.Notify("auth.changed", payload);
 ```
 
 `WebViewCache.Prepare` returns the folder to give `SetTemporaryFilesPath`; when the build token
-changes it deletes the previous contents first. `WebViewEvents` holds the newest event of each type
+changes it deletes the previous contents first. The same folder is what
+`PhotinoWindow.Prewarm` names before any window exists, so the browser starts while the rest of the
+app is still initialising. Those prewarm options have to match the window exactly — profile,
+`BrowserArguments`, `WebView2RuntimePath` and the scheme list — because the environment is keyed by
+them and a mismatch starts a second one. One prewarm covers every window that shares the profile.
+
+`WebViewEvents` holds the newest event of each type
 until the page sends `app.ready`, then pushes them, and answers `window.minimize`,
 `window.toggleMaximize`, `window.close`, `window.drag` and `window.resize` for the bridge's
 `useWindowControls`, `useWindowDrag` and `ResizeHandles`. The app keeps its own close-to-tray policy.
