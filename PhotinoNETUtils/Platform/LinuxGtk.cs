@@ -39,6 +39,9 @@ public static partial class LinuxGtk
 
     private const int CairoOperatorClear = 0;
 
+    /// <summary>GtkOrientation.Horizontal.</summary>
+    private const int GtkOrientationHorizontal = 0;
+
     private static readonly List<LogHandler> LogHandlers = [];
 
     private static Action<string>? _clipboardSink;
@@ -182,6 +185,53 @@ public static partial class LinuxGtk
     };
 
     /// <summary>
+    ///     Makes GTK draw the window without decorations of its own, so the interface can draw the
+    ///     whole window.
+    /// </summary>
+    /// <remarks>
+    ///     Wayland has no "no frame" request: a client either draws its own decorations or lets the
+    ///     compositor draw them, and the compositor is free to ignore a request to stay undecorated —
+    ///     which is what KWin does. A custom (empty) titlebar puts GTK into client-side decorations,
+    ///     and turning decorations off then removes the titlebar it would have drawn.
+    /// </remarks>
+    internal static void ApplyClientSideFrame(IntPtr window) =>
+        Unrealized(window, target =>
+        {
+            gtk_window_set_titlebar(target, gtk_box_new(GtkOrientationHorizontal, 0));
+            gtk_window_set_decorated(target, false);
+        });
+
+    /// <summary>
+    ///     Runs <paramref name="apply" /> while the toplevel is unrealised, and realises it again after.
+    /// </summary>
+    /// <remarks>
+    ///     A few window properties are only read while GTK realises a widget: the custom titlebar above
+    ///     is one, the RGBA visual below another. Set on a realised window, GTK warns
+    ///     (<c>gtk_window_set_titlebar() called on a realized window</c>) and reparents the widget
+    ///     anyway, which trips a scale-factor assertion on the way. Photino shows the window before it
+    ///     calls back, so every window an app configures here is already realised.
+    /// </remarks>
+    internal static void Unrealized(IntPtr window, Action<IntPtr> apply)
+    {
+        var realized = gtk_widget_get_realized(window);
+
+        if (realized)
+            gtk_widget_unrealize(window);
+
+        apply(window);
+
+        if (!realized)
+            return;
+
+        gtk_widget_realize(window);
+
+        // Unrealizing leaves the widget marked visible but unmapped, so show alone would do nothing;
+        // hide first and then show the whole tree again.
+        gtk_widget_hide(window);
+        gtk_widget_show_all(window);
+    }
+
+    /// <summary>
     ///     Makes a toplevel RGBA-transparent, so its CSS rounded corners are not filled in. GTK needs an
     ///     RGBA visual plus a draw handler that clears the background, and the visual only takes effect
     ///     on a widget that is not realised yet — Photino shows the window before it calls back, so an
@@ -206,25 +256,15 @@ public static partial class LinuxGtk
             var realized = gtk_widget_get_realized(window);
             var decorated = gtk_window_get_decorated(window);
 
-            if (realized)
-                gtk_widget_unrealize(window);
-
-            gtk_widget_set_visual(window, visual);
-            gtk_widget_set_app_paintable(window, true);
-
-            // The frame a window was created with only applies while it is being realised.
-            gtk_window_set_decorated(window, decorated);
-            Connect(window, "draw", DrawHandler, IntPtr.Zero);
-
-            if (realized)
+            Unrealized(window, target =>
             {
-                gtk_widget_realize(window);
+                gtk_widget_set_visual(target, visual);
+                gtk_widget_set_app_paintable(target, true);
 
-                // Unrealizing leaves the widget marked visible but unmapped, so show alone would do
-                // nothing; hide first and then show the whole tree again.
-                gtk_widget_hide(window);
-                gtk_widget_show_all(window);
-            }
+                // The frame a window was created with only applies while it is being realised.
+                gtk_window_set_decorated(target, decorated);
+                Connect(target, "draw", DrawHandler, IntPtr.Zero);
+            });
 
             Log.Information("The window is transparent (re-realised={ReRealised}, decorated={Decorated})",
                 realized, decorated);
@@ -524,6 +564,12 @@ public static partial class LinuxGtk
 
     [LibraryImport(GtkLibrary)]
     private static partial void gtk_widget_realize(IntPtr widget);
+
+    [LibraryImport(GtkLibrary)]
+    private static partial IntPtr gtk_box_new(int orientation, int spacing);
+
+    [LibraryImport(GtkLibrary)]
+    private static partial void gtk_window_set_titlebar(IntPtr window, IntPtr titlebar);
 
     [LibraryImport(GtkLibrary)]
     private static partial void gtk_window_present(IntPtr window);

@@ -30,9 +30,6 @@ public static partial class LinuxWindow
     private const string GtkLibrary = "libgtk-3.so.0";
     private const int LeftButton = 1;
 
-    /// <summary>GtkOrientation.Horizontal.</summary>
-    private const int GtkOrientationHorizontal = 0;
-
     // GdkWindowEdge: north-west, north, north-east, west, east, south-west, south, south-east.
     private static readonly Dictionary<string, int> Edges = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -118,19 +115,11 @@ public static partial class LinuxWindow
     ///     and turning decorations off then removes the titlebar it would have drawn.
     /// </remarks>
     public static bool UseClientSideFrame(IntPtr gtkWindow) =>
-        LinuxGtk.WithWindow(gtkWindow, window =>
-        {
-            gtk_window_set_titlebar(window, gtk_box_new(GtkOrientationHorizontal, 0));
-            LinuxGtk.SetDecorated(window, false);
-        });
+        LinuxGtk.WithWindow(gtkWindow, LinuxGtk.ApplyClientSideFrame);
 
     [Obsolete("Pass window.WindowHandle instead of the title; the lookup can pick a different window.")]
     public static bool UseClientSideFrame(string title) =>
-        LinuxGtk.WithWindow(title, window =>
-        {
-            gtk_window_set_titlebar(window, gtk_box_new(GtkOrientationHorizontal, 0));
-            LinuxGtk.SetDecorated(window, false);
-        });
+        LinuxGtk.WithWindow(title, LinuxGtk.ApplyClientSideFrame);
 
     /// <summary>
     ///     Makes the window's own background transparent, so the rounded corners the interface paints
@@ -152,12 +141,6 @@ public static partial class LinuxWindow
 
     private static uint EventTime() =>
         Try.Run(gtk_get_current_event_time).GetOrElse(_ => 0u);
-
-    [LibraryImport(GtkLibrary)]
-    private static partial IntPtr gtk_box_new(int orientation, int spacing);
-
-    [LibraryImport(GtkLibrary)]
-    private static partial void gtk_window_set_titlebar(IntPtr window, IntPtr titlebar);
 
     [LibraryImport(GtkLibrary)]
     private static partial void gtk_window_begin_move_drag(IntPtr window, int button, int rootX, int rootY,
