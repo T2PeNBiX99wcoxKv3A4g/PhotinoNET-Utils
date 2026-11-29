@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.52.1](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/compare/v0.52.0..v0.52.1) - 2026-11-29
+
+### Action
+
+- Update version and update `CHANGELOG.md` - ([8a01354](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/8a01354634a9bde3658a89280f8c64103d2b4946))
+
+### Build
+
+- Copy the current Photino libraries into Libs - ([77d1a55](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/77d1a558e89818ef71c0b85b3c0df85b2000a9a4))
+
+
 ## [0.52.0](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/compare/v0.51.0..v0.52.0) - 2026-11-29
 
 ### ⛰️  Features
