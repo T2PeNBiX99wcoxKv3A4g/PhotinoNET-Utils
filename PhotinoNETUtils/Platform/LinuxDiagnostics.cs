@@ -3,6 +3,7 @@ using System.Runtime.Versioning;
 using PhotinoNetUtils.Extensions;
 using PhotinoNetUtils.Utils;
 using Serilog;
+using Serilog.Events;
 
 namespace PhotinoNetUtils.Platform;
 
@@ -15,18 +16,6 @@ public static class LinuxDiagnostics
 {
     /// <summary>Soname of the AppIndicator library that is present, or null when there is none.</summary>
     public static string? AppIndicatorLibrary { get; } = ProbeAppIndicator();
-
-    /// <summary>
-    ///     Whether the session draws through Wayland, where GTK has no status icon at all.
-    /// </summary>
-    /// <remarks>
-    ///     <c>GtkStatusIcon</c> creates the widget it draws into only for an X11 display, so on Wayland
-    ///     nothing is ever shown and a window hidden into the tray could not be brought back. GDK can be
-    ///     forced onto X11 through XWayland with <c>GDK_BACKEND=x11</c>, which brings the icon back.
-    /// </remarks>
-    public static bool IsWayland { get; } =
-        Environment.GetEnvironmentVariable("WAYLAND_DISPLAY") is { Length: > 0 } &&
-        Environment.GetEnvironmentVariable("GDK_BACKEND") != "x11";
 
     public static void Write()
     {
@@ -47,6 +36,11 @@ public static class LinuxDiagnostics
 
         // Native libraries report through GLib's logging; mirror it into the log file as well.
         LinuxGtk.RouteAllLogDomains();
+
+        // libayatana-appindicator announces its own deprecation on every start. Its -glib replacement
+        // is a different, GTK-free API that distributions do not package yet, so the message is kept
+        // out of the warning stream instead of being repeated on every launch.
+        LinuxGtk.RouteLogDomain("libayatana-appindicator", LogEventLevel.Debug);
     }
 
     private static string Variable(string name) =>
