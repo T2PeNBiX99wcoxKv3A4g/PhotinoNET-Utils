@@ -69,8 +69,11 @@ public static class LinuxHyprland
 
     private static string? FindCommandSocket()
     {
+        // The variable is what Hyprland exports into the processes a session starts, and what hyprctl
+        // insists on. A process started from elsewhere — an ssh session, a user service that was
+        // activated without the session's environment — can still find the one socket there is.
         if (Environment.GetEnvironmentVariable(InstanceVariable) is not { Length: > 0 } signature)
-            return null;
+            return FindOnlySocket();
 
         // Hyprland moved its sockets from /tmp into the runtime directory; both are worth trying.
         foreach (var root in new[]
@@ -88,6 +91,38 @@ public static class LinuxHyprland
 
         Log.Debug("Hyprland is running but its command socket was not found");
         return null;
+    }
+
+    /// <summary>
+    ///     The socket of the session when its signature is unknown: there is normally exactly one, and
+    ///     with several the one written to most recently is the running one.
+    /// </summary>
+    private static string? FindOnlySocket()
+    {
+        var root = Environment.GetEnvironmentVariable("XDG_RUNTIME_DIR");
+
+        if (string.IsNullOrEmpty(root))
+            return null;
+
+        var sessions = Path.Combine(root, "hypr");
+
+        if (!Directory.Exists(sessions))
+            return null;
+
+        var socket = Try.Run(() => Directory.EnumerateDirectories(sessions)
+            .Select(directory => Path.Combine(directory, SocketName))
+            .Where(File.Exists)
+            .OrderByDescending(File.GetLastWriteTimeUtc)
+            .FirstOrDefault()).GetOrElse(ex =>
+        {
+            Log.Debug(ex, "Hyprland's sockets could not be listed");
+            return null;
+        });
+
+        if (socket is null)
+            Log.Debug("Hyprland is running but its command socket was not found");
+
+        return socket;
     }
 
     /// <summary>Runs a dispatch for one window, turning every way it can fail into a plain false.</summary>
