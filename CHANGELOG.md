@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.51.0](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/compare/v0.50.1..v0.51.0) - 2026-11-29
+
+### ⛰️  Features
+
+- Suspend a hidden window's page through a small service - ([45c65c4](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/45c65c49e0484115c20d8c8ab8443eb6aadf894f))
+
+### 🐛 Bug Fixes
+
+- *(window)* Answer window commands from the window that sent them - ([53c0534](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/53c0534f21db4d606466c91d5a16b9e0429be019))
+
+### 📚 Documentation
+
+- Say what a prewarm has to match, next to WebViewCache - ([3af7b44](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/3af7b44a958e55ef1b26be34017f134113c87347))
+
+### Action
+
+- Update version and update `CHANGELOG.md` - ([687c1c4](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/687c1c40e8f5a17fdba06809c7f50da4ed526ced))
+
+### Build
+
+- *(libs)* Refresh the vendored Photino.NET - ([b6884d5](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/b6884d53e4b7449a81603af3400f4dfc0f08940d))
+
+
 ## [0.50.1](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/compare/v0.50.0..v0.50.1) - 2026-11-29
 
 ### 🐛 Bug Fixes
