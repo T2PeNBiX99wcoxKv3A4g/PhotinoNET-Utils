@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.52.4](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/compare/v0.52.3..v0.52.4) - 2026-11-30
+
+### 🚜 Refactor
+
+- *(npm)* Rename the package to @t2penbix99wcoxkv3a4g/photino-net-utils - ([c0423d6](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/c0423d697c375d62f0b777cce11161190ffee57b))
+
+### ⚙️ Miscellaneous Tasks
+
+- Stop publishing the npm package - ([3a78142](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/3a781428c9e703f6516e5f44521977571240f0df))
+
+### Action
+
+- Update version and update `CHANGELOG.md` - ([8387e9a](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/8387e9a4d8ffc222eb1cae39f0c63dca1592e209))
+
+
 ## [0.52.3](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/compare/v0.52.2..v0.52.3) - 2026-11-30
 
 ### ⚙️ Miscellaneous Tasks
