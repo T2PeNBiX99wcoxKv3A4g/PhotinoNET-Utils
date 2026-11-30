@@ -1,6 +1,6 @@
 {
   "name": "@t2penbix99wcoxkv3a4g/photino-net-utils-site",
-  "version": "1.1.0",
+  "version": "0.53.1",
   "description": "The landing page and documentation site shared by the desktop front-ends",
   "type": "module",
   "license": "MIT",
