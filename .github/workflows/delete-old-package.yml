@@ -18,6 +18,5 @@ jobs:
         with:
           package-name: PhotinoNETUtils
           package-type: nuget
-          # v5 has no delete-all-versions input; keeping zero versions deletes them all.
-          min-versions-to-keep: 0
+          # The action takes either a keep count or an old-count, not both; this deletes all of them.
           num-old-versions-to-delete: 100
