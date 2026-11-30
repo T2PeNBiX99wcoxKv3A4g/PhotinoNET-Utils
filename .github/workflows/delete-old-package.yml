@@ -1,0 +1,21 @@
+name: Delete the old package
+
+# One-off: PhotinoNETUtils was renamed to Photino.NET.Utils, and the old package would look like a
+# second library. Deleting its versions removes it from the feed.
+on:
+  workflow_dispatch:
+
+permissions:
+  packages: write
+
+jobs:
+  delete:
+    name: Delete PhotinoNETUtils
+    runs-on: ubuntu-latest
+    steps:
+      - name: Delete every version
+        uses: actions/delete-package-versions@v5
+        with:
+          package-name: PhotinoNETUtils
+          package-type: nuget
+          delete-all-versions: 'true'
