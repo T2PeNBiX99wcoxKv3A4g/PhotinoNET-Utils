@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.54.1](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/compare/v0.54.0..v0.54.1) - 2026-11-30
+
+### 🐛 Bug Fixes
+
+- Start the site package at the library version - ([865be20](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/865be20c682f1cf7da6fde936e4a18b7f74517f4))
+
+
+## [0.54.0](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/compare/v0.53.1..v0.54.0) - 2026-11-30
+
+### ⛰️  Features
+
+- Ship the TypeScript generator and the site package - ([91280a9](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/91280a9a4108b52d5ff3defc9da97a2e4aaf1259))
+
+### Action
+
+- Update version and update `CHANGELOG.md` - ([65b4a61](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/65b4a61fd5aa9441304ce35eb49acaf849135577))
+
+
 ## [0.53.1](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/compare/v0.53.0..v0.53.1) - 2026-11-30
 
 ### 🚜 Refactor
