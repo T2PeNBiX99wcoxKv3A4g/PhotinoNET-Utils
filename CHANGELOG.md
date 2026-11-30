@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.52.2](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/compare/v0.52.1..v0.52.2) - 2026-11-30
+
+### 🐛 Bug Fixes
+
+- Keep the single-instance pipe per settings directory - ([dbefdfe](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/dbefdfe7d0eff541680087351482e2e92e118029))
+
+### Action
+
+- Update version and update `CHANGELOG.md` - ([06d1615](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/06d1615ec60b67835d57592bc363b25fa85ee3c6))
+
+
 ## [0.52.1](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/compare/v0.52.0..v0.52.1) - 2026-11-29
 
 ### Action
