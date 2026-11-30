@@ -35,23 +35,15 @@
               Visible="false"/>
     </ItemGroup>
 
-    <!-- The fork, not the package: https://github.com/T2PeNBiX99wcoxKv3A4g/photino.NET has the tray,
-         notifications, shortcuts, hot keys, StartResizing and the Linux window handle this library
-         and its consumers use, plus the scheme response with headers and ranges and the UTF-8 start
-         URL the package build gets wrong. Its native half is
-         https://github.com/T2PeNBiX99wcoxKv3A4g/photino.Native.rs. A plain build takes the copy in
-         Libs; packing swaps it for the packages so the published nupkg carries both dependencies. -->
-    <ItemGroup Condition="'$(PhotinoManagedVersion)' == ''">
-        <Reference Include="Photino.NET">
-            <HintPath>Libs\Photino.NET.dll</HintPath>
-        </Reference>
-    </ItemGroup>
+    <!-- The managed and native halves come from GitHub Packages. The release workflow passes the
+         versions it reads from the two releases; the defaults keep a plain build working. -->
+    <PropertyGroup>
+        <PhotinoManagedVersion Condition="'$(PhotinoManagedVersion)' == ''">4.2.0</PhotinoManagedVersion>
+        <PhotinoNativeRuntimeVersion Condition="'$(PhotinoNativeRuntimeVersion)' == ''">0.3.1</PhotinoNativeRuntimeVersion>
+    </PropertyGroup>
 
-    <ItemGroup Condition="'$(PhotinoManagedVersion)' != ''">
+    <ItemGroup>
         <PackageReference Include="Photino.NET.Rs" Version="$(PhotinoManagedVersion)"/>
-    </ItemGroup>
-
-    <ItemGroup Condition="'$(PhotinoNativeRuntimeVersion)' != ''">
         <PackageReference Include="Photino.Native.Rs" Version="$(PhotinoNativeRuntimeVersion)"/>
     </ItemGroup>
 
