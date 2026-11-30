@@ -1,5 +1,5 @@
 {
-  "name": "@photino-net-utils/site",
+  "name": "@t2penbix99wcoxkv3a4g/photino-net-utils-site",
   "version": "1.1.0",
   "description": "The landing page and documentation site shared by the desktop front-ends",
   "type": "module",
@@ -18,6 +18,10 @@
   "scripts": {
     "prepack": "node -e \"require('fs').copyFileSync('../LICENSE','LICENSE')\"",
     "pack": "npm pack"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://npm.pkg.github.com"
   },
   "peerDependencies": {
     "lucide-react": ">=0.400",

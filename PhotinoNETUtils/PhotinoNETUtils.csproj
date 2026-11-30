@@ -33,6 +33,23 @@
               Pack="true"
               PackagePath="analyzers/dotnet/cs"
               Visible="false"/>
+        <!-- The TypeScript generator runs on the build machine, not inside the compiler, so it ships
+             as a tool instead of an analyzer. Consumers call it with `dotnet <dll>`. -->
+        <ProjectReference Include="..\PhotinoNETUtils.CodeGen\PhotinoNETUtils.CodeGen.csproj"
+                          ReferenceOutputAssembly="false"
+                          Private="false"/>
+        <None Include="..\PhotinoNETUtils.CodeGen\bin\$(Configuration)\net11.0\PhotinoNETUtils.CodeGen.dll"
+              Pack="true"
+              PackagePath="tools/net11.0/any/"
+              Visible="false"/>
+        <None Include="..\PhotinoNETUtils.CodeGen\bin\$(Configuration)\net11.0\PhotinoNETUtils.CodeGen.deps.json"
+              Pack="true"
+              PackagePath="tools/net11.0/any/"
+              Visible="false"/>
+        <None Include="..\PhotinoNETUtils.CodeGen\bin\$(Configuration)\net11.0\PhotinoNETUtils.CodeGen.runtimeconfig.json"
+              Pack="true"
+              PackagePath="tools/net11.0/any/"
+              Visible="false"/>
     </ItemGroup>
 
     <!-- The managed and native halves come from GitHub Packages. The release workflow passes the
