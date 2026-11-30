@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.52.3](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/compare/v0.52.2..v0.52.3) - 2026-11-30
+
+### ⚙️ Miscellaneous Tasks
+
+- Publish the package to GitHub Packages - ([4206df1](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/4206df17ccab35488db47df8643866f8686aaf16))
+
+### Action
+
+- Update version and update `CHANGELOG.md` - ([afbd875](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/afbd8759cb940e21a4917ad6d4a0eb39c1fdeefc))
+
+
 ## [0.52.2](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/compare/v0.52.1..v0.52.2) - 2026-11-30
 
 ### 🐛 Bug Fixes
