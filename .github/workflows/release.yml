@@ -15,9 +15,14 @@ on:
 
 permissions:
   contents: write
+  # The NuGet package goes to GitHub Packages; nuget.org is not where this project lives.
+  packages: write
 
 jobs:
   release:
+    permissions:
+      contents: write
+      packages: write
     uses: T2PeNBiX99wcoxKv3A4g/Release-Workflows/.github/workflows/csharp_npm_release.yml@main
     with:
       dotnet_version: 11.0.x
@@ -27,7 +32,7 @@ jobs:
       extra_version_files: |
         UserInterface/package.json|version
       npm_directory: ./UserInterface
-      publish_nuget: true
+      publish_github_packages: true
       publish_npm: true
       filename: PhotinoNETUtils
       prerelease: false
