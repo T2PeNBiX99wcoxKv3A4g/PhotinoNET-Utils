@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.53.0](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/compare/v0.52.4..v0.53.0) - 2026-11-30
+
+### ⛰️  Features
+
+- Depend on Photino.NET.Rs and Photino.Native.Rs - ([3162d46](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/3162d46e758de4fa0ad4c0b878cbf261af8dc3f4))
+
+### Action
+
+- Update version and update `CHANGELOG.md` - ([fc4e21e](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/fc4e21ebb1515a900286f99ad5c8574fa353c1cd))
+
+
 ## [0.52.4](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/compare/v0.52.3..v0.52.4) - 2026-11-30
 
 ### 🚜 Refactor

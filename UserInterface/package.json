@@ -1,6 +1,6 @@
 {
   "name": "@t2penbix99wcoxkv3a4g/photino-net-utils",
-  "version": "0.52.4",
+  "version": "0.53.0",
   "description": "Photino.NET window.external bridge shared by the desktop front-ends",
   "license": "MIT",
   "type": "module",
