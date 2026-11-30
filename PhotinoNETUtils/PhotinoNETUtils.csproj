@@ -35,6 +35,26 @@
               Visible="false"/>
     </ItemGroup>
 
+    <!-- The fork, not the package: https://github.com/T2PeNBiX99wcoxKv3A4g/photino.NET has the tray,
+         notifications, shortcuts, hot keys, StartResizing and the Linux window handle this library
+         and its consumers use, plus the scheme response with headers and ranges and the UTF-8 start
+         URL the package build gets wrong. Its native half is
+         https://github.com/T2PeNBiX99wcoxKv3A4g/photino.Native.rs. A plain build takes the copy in
+         Libs; packing swaps it for the packages so the published nupkg carries both dependencies. -->
+    <ItemGroup Condition="'$(PhotinoManagedVersion)' == ''">
+        <Reference Include="Photino.NET">
+            <HintPath>Libs\Photino.NET.dll</HintPath>
+        </Reference>
+    </ItemGroup>
+
+    <ItemGroup Condition="'$(PhotinoManagedVersion)' != ''">
+        <PackageReference Include="Photino.NET.Rs" Version="$(PhotinoManagedVersion)"/>
+    </ItemGroup>
+
+    <ItemGroup Condition="'$(PhotinoNativeRuntimeVersion)' != ''">
+        <PackageReference Include="Photino.Native.Rs" Version="$(PhotinoNativeRuntimeVersion)"/>
+    </ItemGroup>
+
     <ItemGroup>
         <None Include="..\README.md" Pack="true" PackagePath="\"/>
     </ItemGroup>
@@ -47,16 +67,6 @@
         <PackageReference Include="JetBrains.Annotations" Version="2026.2.0"/>
         <PackageReference Include="Microsoft.Data.Sqlite" Version="11.0.0"/>
         <PackageReference Include="Microsoft.Extensions.FileProviders.Embedded" Version="11.0.0"/>
-        <!-- The fork, not the package: https://github.com/T2PeNBiX99wcoxKv3A4g/photino.NET has the tray,
-             notifications, shortcuts, hot keys, StartResizing and the Linux window handle this library
-             and its consumers use, plus the scheme response with headers and ranges and the UTF-8 start
-             URL the package build gets wrong. Its native half is
-             https://github.com/T2PeNBiX99wcoxKv3A4g/photino.Native.rs, which is built from source and
-             copied beside the app instead of coming from a package. The nuget.org package of the same
-             name is a different build and is not a substitute. -->
-        <Reference Include="Photino.NET">
-            <HintPath>Libs\Photino.NET.dll</HintPath>
-        </Reference>
         <PackageReference Include="Serilog" Version="4.4.0"/>
         <PackageReference Include="Serilog.Sinks.Console" Version="6.1.1"/>
         <PackageReference Include="Serilog.Sinks.File" Version="7.0.0"/>
