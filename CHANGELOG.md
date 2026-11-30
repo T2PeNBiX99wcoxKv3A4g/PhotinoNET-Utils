@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.54.2](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/compare/v0.54.1..v0.54.2) - 2026-11-30
+
+### 🚜 Refactor
+
+- Publish the library as Photino.NET.Utils - ([163f495](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/163f4958aeda4e29054ecc054d5b9ad0470e703d))
+
+### Action
+
+- Update version and update `CHANGELOG.md` - ([3c1335b](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/3c1335b235013889c07e24936fe58e2c3942c37f))
+
+
 ## [0.54.1](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/compare/v0.54.0..v0.54.1) - 2026-11-30
 
 ### 🐛 Bug Fixes
