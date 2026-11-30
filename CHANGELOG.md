@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.53.1](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/compare/v0.53.0..v0.53.1) - 2026-11-30
+
+### 🚜 Refactor
+
+- Take Photino.NET from the package - ([195c87b](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/195c87b31df40ecda6e16212607b9b57792d899e))
+
+### Action
+
+- Update version and update `CHANGELOG.md` - ([ce9896b](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/ce9896b2a7a5a03bce99f02d0a7cc587b517cffd))
+
+
 ## [0.53.0](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/compare/v0.52.4..v0.53.0) - 2026-11-30
 
 ### ⛰️  Features
