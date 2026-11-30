@@ -34,7 +34,7 @@ helpers the managed side still needs.
 | `Updates`                 | `UpdateService`: answers `update.status`, `check`, `download`, `cancel` and `install`, and pushes `update.progress` / `update.changelog`                                                                                                                                                                                                       |
 | `Utils`                   | `Result<T>`, `Try`, `[Singleton]` and `SingletonRegistry` (`Singleton<T>` is obsolete)                                                                                                                                                                                                                                                         |
 | `Extensions`              | Result/exception/string/object helpers                                                                                                                                                                                                                                                                                                         |
-| `UserInterface`           | `@photino-net-utils/bridge`: the `window.external` bridge, binary data client, settings and system helpers, React localization, window chrome and Markdown                                                                                                                                                                                     |
+| `UserInterface`           | `@t2penbix99wcoxkv3a4g/photino-net-utils`: the `window.external` bridge, binary data client, settings and system helpers, React localization, window chrome and Markdown                                                                                                                                                                                     |
 | `Site`                    | `@photino-net-utils/site`: the landing page and documentation site an app fills with its own text, colours and pages                                                                                                                                                                                                                           |
 
 ## Which Photino
@@ -83,7 +83,7 @@ and the npm packages from the app's `UserInterface/package.json` (and `Site/pack
 ```json
 {
   "dependencies": {
-    "@photino-net-utils/bridge": "file:../Libs/photino-net-utils-bridge-0.48.0.tgz",
+    "@t2penbix99wcoxkv3a4g/photino-net-utils": "file:../Libs/t2penbix99wcoxkv3a4g-photino-net-utils-0.48.0.tgz",
     "@photino-net-utils/site": "file:../Libs/photino-net-utils-site-1.1.0.tgz"
   }
 }
@@ -733,7 +733,7 @@ The shared front-end package mirrors this. A `DataClient` asks the app once for 
 then reads blocks or raw bytes:
 
 ```ts
-import {DataClient} from "@photino-net-utils/bridge";
+import {DataClient} from "@t2penbix99wcoxkv3a4g/photino-net-utils";
 
 const data = new DataClient({baseMessage: "app.data"});
 
@@ -772,7 +772,7 @@ text, which is what makes a listing readable while debugging.
 the same Serilog file and console as the host:
 
 ```ts
-import {Log} from "@photino-net-utils/bridge";
+import {Log} from "@t2penbix99wcoxkv3a4g/photino-net-utils";
 
 Log.info("folder opened", {path});
 Log.error("thumbnail failed", {path, error});
@@ -1024,7 +1024,7 @@ import {
     loadSettings, saveSettings, resetSettings, loadSettingsDefaults,
     getAppInfo, startupStatus, setStartup, openUrl, openLogsFolder,
     checkForUpdates, startUpdateDownload, installUpdate,
-} from "@photino-net-utils/bridge";
+} from "@t2penbix99wcoxkv3a4g/photino-net-utils";
 ```
 
 It ships the `Native` helper and the global `window.external` type declaration, plus the pieces

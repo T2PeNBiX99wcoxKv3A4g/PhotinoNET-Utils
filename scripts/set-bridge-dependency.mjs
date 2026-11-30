@@ -4,7 +4,7 @@
 import {readFileSync, writeFileSync} from "node:fs";
 import {dirname, relative, resolve} from "node:path";
 
-const [manifestPath, libsDirectory, tarballName, packageName = "@photino-net-utils/bridge"] =
+const [manifestPath, libsDirectory, tarballName, packageName = "@t2penbix99wcoxkv3a4g/photino-net-utils"] =
     process.argv.slice(2);
 
 if (!manifestPath || !libsDirectory || !tarballName) {

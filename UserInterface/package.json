@@ -1,5 +1,5 @@
 {
-  "name": "@photino-net-utils/bridge",
+  "name": "@t2penbix99wcoxkv3a4g/photino-net-utils",
   "version": "0.52.3",
   "description": "Photino.NET window.external bridge shared by the desktop front-ends",
   "license": "MIT",
@@ -25,7 +25,8 @@
     "upgrade": "node -e \"require('fs').rmSync('package-lock.json',{force:true})\" && npx npm-check-updates -u"
   },
   "publishConfig": {
-    "access": "public"
+    "access": "public",
+    "registry": "https://npm.pkg.github.com"
   },
   "peerDependencies": {
     "react": ">=18"

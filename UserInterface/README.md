@@ -1,4 +1,4 @@
-# @photino-net-utils/bridge
+# @t2penbix99wcoxkv3a4g/photino-net-utils
 
 The `window.external` request/response bridge shared by the Photino front-ends, plus the global
 `External` type declaration.
@@ -8,13 +8,13 @@ It is consumed as a local package, without a build step:
 ```json
 {
   "dependencies": {
-    "@photino-net-utils/bridge": "file:../../../PhotinoNETUtils/UserInterface"
+    "@t2penbix99wcoxkv3a4g/photino-net-utils": "file:../../../PhotinoNETUtils/UserInterface"
   }
 }
 ```
 
 ```ts
-import {Native} from "@photino-net-utils/bridge";
+import {Native} from "@t2penbix99wcoxkv3a4g/photino-net-utils";
 
 const info = await Native.request<{version: string}>("app.info");
 
@@ -32,7 +32,7 @@ during `npm run dev` without the desktop host.
 local server's base URL; the client keeps it for the life of the page.
 
 ```ts
-import {DataClient} from "@photino-net-utils/bridge";
+import {DataClient} from "@t2penbix99wcoxkv3a4g/photino-net-utils";
 
 const data = new DataClient({baseMessage: "app.data"});
 
@@ -56,7 +56,7 @@ import {
     loadSettingsDefaults,
     resetSettings,
     saveSettings,
-} from "@photino-net-utils/bridge";
+} from "@t2penbix99wcoxkv3a4g/photino-net-utils";
 
 const current = await loadSettings<SettingsView>();
 const stored = await saveSettings<SettingsView>(changes);
@@ -73,7 +73,7 @@ without the host (`npm run dev` in a plain browser), so a development build keep
 `Log` sends lines to the host's Serilog pipeline. In a browser it writes to the console instead.
 
 ```ts
-import {Log} from "@photino-net-utils/bridge";
+import {Log} from "@t2penbix99wcoxkv3a4g/photino-net-utils";
 
 Log.info("folder opened", {path});
 Log.error("thumbnail failed", {path, error});
@@ -92,7 +92,7 @@ with DOMPurify before it reaches the DOM, because the text comes from a release 
 the app. The class you pass styles the elements:
 
 ```tsx
-import {Markdown} from "@photino-net-utils/bridge";
+import {Markdown} from "@t2penbix99wcoxkv3a4g/photino-net-utils";
 
 <div className="changelog">
     <Markdown source={release.notes}/>
@@ -107,9 +107,9 @@ an app only names them in its own `package.json`:
 ```json
 {
   "scripts": {
-    "prebuild": "node node_modules/@photino-net-utils/bridge/scripts/generate-code.mjs",
-    "build": "tsc -b && vite build && node node_modules/@photino-net-utils/bridge/scripts/copy-build.mjs",
-    "attributions": "node node_modules/@photino-net-utils/bridge/scripts/generate-attributions.mjs"
+    "prebuild": "node node_modules/@t2penbix99wcoxkv3a4g/photino-net-utils/scripts/generate-code.mjs",
+    "build": "tsc -b && vite build && node node_modules/@t2penbix99wcoxkv3a4g/photino-net-utils/scripts/copy-build.mjs",
+    "attributions": "node node_modules/@t2penbix99wcoxkv3a4g/photino-net-utils/scripts/generate-attributions.mjs"
   }
 }
 ```

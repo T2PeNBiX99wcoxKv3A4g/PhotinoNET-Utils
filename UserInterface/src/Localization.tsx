@@ -12,7 +12,7 @@ export interface I18nPayload {
  * Filled in by each app's generated key file through module augmentation:
  *
  * ```ts
- * declare module "@photino-net-utils/bridge" {
+ * declare module "@t2penbix99wcoxkv3a4g/photino-net-utils" {
  *     interface LocalizationKeys {
  *         "tray.open": true;
  *     }

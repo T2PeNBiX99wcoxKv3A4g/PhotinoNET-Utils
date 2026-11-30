@@ -16,7 +16,8 @@ on:
 
 permissions:
   contents: write
-  # The NuGet package goes to GitHub Packages; nuget.org is not where this project lives.
+  # The NuGet and npm packages go to GitHub Packages; nuget.org and npmjs are not where this
+  # project lives.
   packages: write
 
 jobs:
@@ -34,8 +35,6 @@ jobs:
         UserInterface/package.json|version
       npm_directory: ./UserInterface
       publish_github_packages: true
-      # No npm account, and nothing is published there: the tarball is still built and attached
-      # to the release. GitHub Packages for npm would need its registry in the package instead.
       publish_npm: false
       filename: PhotinoNETUtils
       prerelease: false
