@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.54.5](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/compare/v0.54.4..v0.54.5) - 2026-12-01
+
+### ⚙️ Miscellaneous Tasks
+
+- Use the canonical repository url - ([87ac936](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/87ac936ce0888b6827f68e3365309c2ebf4f99e5))
+
+### Action
+
+- Update version and update `CHANGELOG.md` - ([2c9b4cc](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/2c9b4cc6f7bed486ee23329d3c6935438cba3c42))
+
+
 ## [0.54.4](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/compare/v0.54.3..v0.54.4) - 2026-12-01
 
 ### ⚙️ Miscellaneous Tasks
