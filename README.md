@@ -32,7 +32,7 @@ helpers the managed side still needs.
 | `Localization`            | Embedded `<prefix><locale>.jsonc` UI strings, merged over the language and the default locale, answered over the bridge as `i18n.get`                                                                                                                                                                                                          |
 | `Notifications`           | Moved to `Photino.NET`: `PhotinoNotifications` shows a native toast with the click an action reports, queues until an application id is known, and debounces per key                                                                                                                                                                           |
 | `Updates`                 | `UpdateService`: answers `update.status`, `check`, `download`, `cancel` and `install`, and pushes `update.progress` / `update.changelog`                                                                                                                                                                                                       |
-| `Utils`                   | `Result<T>`, `Try`, `[Singleton]` and `SingletonRegistry` (`Singleton<T>` is obsolete)                                                                                                                                                                                                                                                         |
+| `Utils`                   | `Result<T>`, `Try`, `[Singleton]` and `SingletonRegistry`                                                                                                                                                                                                                                                         |
 | `Extensions`              | Result/exception/string/object helpers                                                                                                                                                                                                                                                                                                         |
 | `UserInterface`           | `@t2penbix99wcoxkv3a4g/photino-net-utils`: the `window.external` bridge, binary data client, settings and system helpers, React localization, window chrome and Markdown                                                                                                                                                                                     |
 | `Site`                    | `@photino-net-utils/site`: the landing page and documentation site an app fills with its own text, colours and pages                                                                                                                                                                                                                           |
@@ -476,17 +476,17 @@ window.StartResizing("bottomright");   // left, right, top, bottom and the four 
 window.SetMaximized(!window.Maximized);
 ```
 
-On Windows the frame is kept and only its title bar is dropped:
+On Windows the frame can be kept while only its title bar is dropped, which is what a tiling window
+manager needs:
 
 ```csharp
-if (OperatingSystem.IsWindows())
-    WindowFrame.RemoveTitleBar(window.WindowHandle);
+window.SetChromeless(chromeless: true, keepFrame: true);
 ```
 
-`WindowDrag`, `WindowResize` and `LinuxWindow.BeginDrag` / `BeginResize` / `ToggleMaximize` are
-marked obsolete. They are the Win32 `WM_NCLBUTTONDOWN` and GTK `begin_move_drag` paths Photino now
-drives itself, and they still work, so an app that has not migrated keeps building. On Linux the
-compositor does the actual work, which is what makes the move and resize work under Wayland.
+`WindowDrag`, `WindowResize`, `LinuxWindow.BeginDrag` / `BeginResize` / `ToggleMaximize` and
+`WindowFrame.RemoveTitleBar` are gone (or, for `WindowFrame`, obsolete): Photino drives those paths
+itself now. On Linux the compositor does the actual work, which is what makes the move and resize
+work under Wayland.
 
 ### Resizing on Wayland
 
@@ -618,7 +618,7 @@ defaults; `settings.reset` saves that copy through the normal save path, so `Cha
 model fails with `error.invalidSettings`, which the app declares in its locale files (see
 [Localization](#localization)).
 
-`Instance` is created on first use, like `Singleton<T>`. The constructor has to be public for the
+`Instance` is created on first use. The constructor has to be public for the
 `new()` constraint, so the base also rejects a second instance: `new SettingsService()` throws and
 points at `Instance`.
 
@@ -813,9 +813,9 @@ without `sealed`; the generated part seals it, and `PNU3006` warns when the modi
 Every constructor of a `[Singleton]` class must be private; the generator reports `PNU3005`
 otherwise. `Create()` lives inside the class, so it can still call them, and `new` becomes a compile
 error for the rest of the app. Because the members are generated into the class, it can inherit any
-base class, which `Singleton<T>` cannot offer. An abstract class or a record is rejected (`PNU3002`),
-because neither can be a singleton. `Singleton<T>` is obsolete: it still works for code that already
-derives from it, but new classes use the attribute.
+base class, which the old `Singleton<T>` base could not offer. An abstract class or a record is
+rejected (`PNU3002`), because neither can be a singleton. (`Singleton<T>` was removed; use the
+attribute.)
 
 `[NativeMessage]` makes the class implement `INativeMessageHandler`; the generator writes the
 `HandleAsync` switch over every annotated method, so the class holds no generated method name. A
@@ -1079,12 +1079,12 @@ const drag = useWindowDrag();           // spread on the strip that moves the wi
 
 The hooks send `window.minimize` / `window.toggleMaximize` / `window.close` / `window.drag` and track
 `window.state`; `ResizeHandles` sends `window.resize` with the edge. The host answers those with
-`window.StartDragging`, `window.StartResizing` and `WindowFrame`, and must register
+`window.StartDragging`, `window.StartResizing` and `SetChromeless(..., keepFrame: true)`, and must register
 `WindowStatePayload` and `WindowResizeRequest` in its `JsonSerializerContext`.
 
 ### Corners on Linux
 
-Windows rounds and frames the window itself, because `WindowFrame` keeps the native frame and only
+Windows rounds and frames the window itself, because the native layer keeps the frame and only
 drops the non-client area. GTK has no such middle ground: an undecorated window is a plain square
 with no border, so the interface draws both — which needs a transparent window behind them:
 

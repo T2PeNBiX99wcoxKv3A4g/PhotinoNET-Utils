@@ -77,18 +77,8 @@ public static partial class LinuxGtk
     /// </summary>
     public static bool Hide(IntPtr window) => WithWindow(window, gtk_widget_hide);
 
-    [Obsolete("Pass window.WindowHandle instead of the title; the lookup can pick a different window.")]
-    public static bool Hide(string title) => WithWindow(title, gtk_widget_hide);
-
     /// <summary>Un-hides and raises a toplevel.</summary>
     public static bool Present(IntPtr window) => WithWindow(window, gtkWindow =>
-    {
-        gtk_widget_show(gtkWindow);
-        gtk_window_present(gtkWindow);
-    });
-
-    [Obsolete("Pass window.WindowHandle instead of the title; the lookup can pick a different window.")]
-    public static bool Present(string title) => WithWindow(title, gtkWindow =>
     {
         gtk_widget_show(gtkWindow);
         gtk_window_present(gtkWindow);
@@ -104,23 +94,12 @@ public static partial class LinuxGtk
         gtk_window_set_keep_above(gtkWindow, true);
     });
 
-    [Obsolete("Pass window.WindowHandle instead of the title; the lookup can pick a different window.")]
-    public static bool ShowOnTop(string title) => WithWindow(title, gtkWindow =>
-    {
-        gtk_widget_show(gtkWindow);
-        gtk_window_set_keep_above(gtkWindow, true);
-    });
-
     /// <summary>
     ///     Asks the window manager to leave the toplevel out of the taskbar, so its close button can never
     ///     be reached. Best-effort: Wayland has no taskbar hint and simply ignores it.
     /// </summary>
     public static bool SkipTaskbar(IntPtr window) =>
         WithWindow(window, gtkWindow => gtk_window_set_skip_taskbar_hint(gtkWindow, true));
-
-    [Obsolete("Pass window.WindowHandle instead of the title; the lookup can pick a different window.")]
-    public static bool SkipTaskbar(string title) =>
-        WithWindow(title, gtkWindow => gtk_window_set_skip_taskbar_hint(gtkWindow, true));
 
     /// <summary>
     ///     Whether a toplevel with this title still exists. Hidden toplevels are still listed, so this
@@ -237,6 +216,8 @@ public static partial class LinuxGtk
     ///     on a widget that is not realised yet — Photino shows the window before it calls back, so an
     ///     already realised widget is unrealised and realised again.
     /// </summary>
+    [Obsolete("Create the window with PhotinoWindow.Transparent; the native layer applies this " +
+              "before the page loads.")]
     public static bool MakeTransparent(IntPtr window) =>
         Try.Run(() =>
         {
@@ -275,14 +256,6 @@ public static partial class LinuxGtk
             return false;
         });
 
-    [Obsolete("Pass window.WindowHandle instead of the title; the lookup can pick a different window.")]
-    public static bool MakeTransparent(string title) =>
-        Try.Run(() => MakeTransparent(FindByTitle(title))).GetOrElse(ex =>
-        {
-            Log.Warning(ex, "Failed to make {Title} transparent", title);
-            return false;
-        });
-
     /// <summary>
     ///     Clears the web view's own background. Without this the GTK window can be transparent and the
     ///     page can have transparent corners, and WebKit still paints opaque white behind them.
@@ -308,14 +281,6 @@ public static partial class LinuxGtk
         }).GetOrElse(ex =>
         {
             Log.Warning(ex, "Failed to clear the web view background");
-            return false;
-        });
-
-    [Obsolete("Pass window.WindowHandle instead of the title; the lookup can pick a different window.")]
-    public static bool MakeWebViewTransparent(string title) =>
-        Try.Run(() => MakeWebViewTransparent(FindByTitle(title))).GetOrElse(ex =>
-        {
-            Log.Warning(ex, "Failed to clear the web view background inside {Title}", title);
             return false;
         });
 

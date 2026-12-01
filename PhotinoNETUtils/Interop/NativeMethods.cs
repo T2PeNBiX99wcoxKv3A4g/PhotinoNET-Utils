@@ -27,11 +27,6 @@ public static partial class NativeMethods
     // ShowWindow commands
     public const int SwHide = 0;
     public const int SwShowNoActivate = 4;
-
-    [Obsolete("Only the Win32 tray implementation used this; show the window from the tray with " +
-              "PhotinoTray and PhotinoWindow.SetMinimized.")]
-    public const int SwShowMinNoActive = 7;
-
     public const int SwRestore = 9;
 
     // SetWindowLongPtr indices / extended styles
@@ -62,23 +57,6 @@ public static partial class NativeMethods
 
     public const int DwmwaWindowCornerPreference = 33;
     public const int DwmwcpRound = 2;
-
-    // ---- Tray icon sizes (Photino.NET owns these now) ----
-
-    [Obsolete("The tray icon and its sizes belong to Photino.NET now; use PhotinoTray.")]
-    public const uint ImageIcon = 1;
-
-    [Obsolete("The tray icon and its sizes belong to Photino.NET now; use PhotinoTray.")]
-    public const uint LrLoadFromFile = 0x0010;
-
-    [Obsolete("The tray icon and its sizes belong to Photino.NET now; use PhotinoTray.")]
-    public const int SmCxSmIcon = 49;
-
-    [Obsolete("The tray icon and its sizes belong to Photino.NET now; use PhotinoTray.")]
-    public const int SmCySmIcon = 50;
-
-    [Obsolete("Use PhotinoWindow.SetTopMost(true) instead of passing HWND_TOPMOST to SetWindowPos.")]
-    public static readonly IntPtr HwndTopMost = new(-1);
 
     [LibraryImport("user32.dll", EntryPoint = "ShowWindow")]
     [return: MarshalAs(UnmanagedType.Bool)]
@@ -167,8 +145,8 @@ public static partial class NativeMethods
     [LibraryImport("kernel32.dll", EntryPoint = "GetModuleHandleW", StringMarshalling = StringMarshalling.Utf16)]
     public static partial IntPtr GetModuleHandle(string? lpModuleName);
 
-    // RegisterClassEx and Shell_NotifyIcon take structs with inline string buffers, which the
-    // source generator cannot marshal; keep them as DllImport.
+    // RegisterClassEx takes a struct with inline string buffers, which the source generator cannot
+    // marshal; keep it as DllImport.
     [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     public static extern ushort RegisterClassEx(ref WndClassEx lpwcx);
 
@@ -218,39 +196,7 @@ public static partial class NativeMethods
     [return: MarshalAs(UnmanagedType.Bool)]
     public static partial bool DestroyIcon(IntPtr hIcon);
 
-    // ---- Tray menu and notifications (Photino.NET owns these now) ----
-
-    [Obsolete("Only the Win32 tray implementation used this; use PhotinoTray.")]
-    [LibraryImport("user32.dll", EntryPoint = "PostMessageW")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    public static partial bool PostMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
-
-    [Obsolete("Only the Win32 tray implementation used this; use PhotinoTray.")]
-    [LibraryImport("user32.dll", EntryPoint = "AppendMenuW", StringMarshalling = StringMarshalling.Utf16)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    public static partial bool AppendMenu(IntPtr hMenu, uint uFlags, IntPtr uIDNewItem, string? lpNewItem);
-
-    [Obsolete("Only the Win32 tray implementation used this; use PhotinoTray.")]
-    [LibraryImport("user32.dll", EntryPoint = "TrackPopupMenu")]
-    public static partial int TrackPopupMenu(
-        IntPtr hMenu, uint uFlags, int x, int y, int nReserved, IntPtr hWnd, IntPtr prcRect);
-
-    [Obsolete("The tray icon belongs to Photino.NET now; use PhotinoTray.")]
-    [LibraryImport("user32.dll", EntryPoint = "LoadIconW")]
-    public static partial IntPtr LoadIcon(IntPtr hInstance, IntPtr lpIconName);
-
-    [Obsolete("The tray icon and its sizes belong to Photino.NET now; use PhotinoTray.")]
-    [LibraryImport("user32.dll", EntryPoint = "GetSystemMetrics")]
-    public static partial int GetSystemMetrics(int nIndex);
-
-    [Obsolete("The tray icon belongs to Photino.NET now; use PhotinoTray.")]
-    [LibraryImport("user32.dll", EntryPoint = "RegisterWindowMessageW", StringMarshalling = StringMarshalling.Utf16)]
-    public static partial uint RegisterWindowMessage(string lpString);
-
-    [Obsolete("The tray icon belongs to Photino.NET now; use PhotinoTray.")]
-    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    public static extern bool Shell_NotifyIcon(int dwMessage, ref NotifyIconData lpData);
+    // ---- Menus and icons the shell work still needs ----
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     public struct WndClassEx
@@ -304,35 +250,5 @@ public static partial class NativeMethods
         public uint time;
         public Point pt;
         public uint lPrivate;
-    }
-
-    [Obsolete("The tray icon belongs to Photino.NET now; use PhotinoTray.")]
-    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-    public struct NotifyIconData
-    {
-        public int cbSize;
-        public IntPtr hWnd;
-        public int uID;
-        public int uFlags;
-        public int uCallbackMessage;
-        public IntPtr hIcon;
-
-        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)]
-        public string szTip;
-
-        public int dwState;
-        public int dwStateMask;
-
-        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 256)]
-        public string szInfo;
-
-        public int uVersion;
-
-        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 64)]
-        public string szInfoTitle;
-
-        public int dwInfoFlags;
-        public Guid guidItem;
-        public IntPtr hBalloonIcon;
     }
 }

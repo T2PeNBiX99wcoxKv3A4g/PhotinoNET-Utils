@@ -13,6 +13,9 @@ namespace PhotinoNetUtils.Platform;
 /// </summary>
 [PublicAPI]
 [SupportedOSPlatform("windows")]
+[Obsolete("Use PhotinoWindow.SetChromeless(true, keepFrame: true): the native window procedure " +
+          "drops the non-client area while the shell keeps seeing an ordinary window. This managed " +
+          "subclass is no longer needed.")]
 public static partial class WindowFrame
 {
     private const int GwlWndProc = -4;
