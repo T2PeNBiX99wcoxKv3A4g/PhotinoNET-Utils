@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.54.6](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/compare/v0.54.5..v0.54.6) - 2026-12-01
+
+### 🐛 Bug Fixes
+
+- Keep the socket mode call behind a platform guard - ([2b493f1](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/2b493f1bf969f4ac972c4fc01a6fe99775bef8d9))
+
+### ⚙️ Miscellaneous Tasks
+
+- Float the Roslyn packages the generator is built against - ([e0c3a50](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/e0c3a50fdd16027f52bbb3be1c66a932f1e6495f))
+- Float the package versions and take the native runtime from the managed package - ([d98504e](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/d98504e8a9a0d24278bb36ac076cae7e6282d397))
+- Move the default Photino packages to the 4.4.0 and 0.5.2 releases - ([e9b5c4e](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/e9b5c4e30e744924c65d486d0b401797ed5b21a9))
+
+### Action
+
+- Update version and update `CHANGELOG.md` - ([6b701a4](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/6b701a43ff0b4d5dc1e4511ea1c48f054c299087))
+
+
 ## [0.54.5](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/compare/v0.54.4..v0.54.5) - 2026-12-01
 
 ### ⚙️ Miscellaneous Tasks
