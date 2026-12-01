@@ -12,7 +12,7 @@
         <Description>Shared Photino.NET plumbing: static file server, single instance, settings, localization, logging and small platform helpers.</Description>
         <PackageLicenseExpression>MIT</PackageLicenseExpression>
         <PackageReadmeFile>README.md</PackageReadmeFile>
-        <RepositoryUrl>https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNETUtils</RepositoryUrl>
+        <RepositoryUrl>https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils</RepositoryUrl>
         <RepositoryType>git</RepositoryType>
         <PackageTags>photino;desktop;kestrel;serilog;settings;localization</PackageTags>
     </PropertyGroup>
