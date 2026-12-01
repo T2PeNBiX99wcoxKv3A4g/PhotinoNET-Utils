@@ -56,7 +56,6 @@ jobs:
       version_keyword: Version
       extra_version_files: |
         UserInterface/package.json|version
-        Site/package.json|version
       npm_directory: ./UserInterface
       publish_github_packages: true
       publish_npm: false
@@ -66,16 +65,4 @@ jobs:
       nuget_feed_owner: ${{ github.repository_owner }}
       filename: PhotinoNETUtils
       prerelease: false
-    secrets: inherit
-
-  # The site package is not consumed through the library, so it gets its own publish step.
-  site-package:
-    name: Publish the site package
-    needs: [ release ]
-    permissions:
-      contents: read
-      packages: write
-    uses: T2PeNBiX99wcoxKv3A4g/Release-Workflows/.github/workflows/npm_publish.yml@main
-    with:
-      npm_directory: ./Site
     secrets: inherit

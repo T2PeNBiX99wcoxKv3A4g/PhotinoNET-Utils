@@ -120,11 +120,6 @@ foreach ($rid in $codeGenRids) {
 $tgzName = "photino-net-utils-bridge-$npmVersion.tgz"
 $tgz = Join-Path $ui $tgzName
 
-$site = Join-Path $root 'Site'
-$siteVersion = (Get-Content (Join-Path $site 'package.json') -Raw | ConvertFrom-Json).version
-$siteTgzName = "photino-net-utils-site-$siteVersion.tgz"
-$siteTgz = Join-Path $site $siteTgzName
-
 if (-not $SkipNpm) {
     if (-not (Test-Path (Join-Path $ui 'node_modules'))) {
         Write-Host 'Installing the npm package dependencies...' -ForegroundColor Cyan
@@ -137,15 +132,9 @@ if (-not $SkipNpm) {
     Push-Location $ui
     try { npm run pack } finally { Pop-Location }
     if ($LASTEXITCODE -ne 0) { throw 'npm run pack failed' }
-
-    Write-Host "Packing $siteTgzName..." -ForegroundColor Cyan
-    Push-Location $site
-    try { npm run pack } finally { Pop-Location }
-    if ($LASTEXITCODE -ne 0) { throw 'npm run pack failed for the site package' }
 }
 
 if (-not (Test-Path $tgz)) { throw "npm tarball not found: $tgz" }
-if (-not (Test-Path $siteTgz)) { throw "npm tarball not found: $siteTgz" }
 
 foreach ($target in $targets) {
     # A target path in the config is relative to this repository, not to wherever the script was
@@ -185,11 +174,6 @@ foreach ($target in $targets) {
         Where-Object Name -ne $tgzName |
         Remove-Item -Force
     Copy-Item $tgz (Join-Path $libDirectory $tgzName) -Force
-
-    Get-ChildItem $libDirectory -Filter 'photino-net-utils-site-*.tgz' -File |
-        Where-Object Name -ne $siteTgzName |
-        Remove-Item -Force
-    Copy-Item $siteTgz (Join-Path $libDirectory $siteTgzName) -Force
 
     $appUi = Join-Path $targetRoot $target.Ui
     $appManifest = Join-Path $appUi 'package.json'
