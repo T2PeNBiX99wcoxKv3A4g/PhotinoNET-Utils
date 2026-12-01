@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.54.3](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/compare/v0.54.2..v0.54.3) - 2026-12-01
+
+### 🚜 Refactor
+
+- Stop linking the site package into the apps - ([8b87c40](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/8b87c40f954445aacae999f908eeb5ad6227310f))
+- Drop the site package - ([a929c6a](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/a929c6ad52f2a3ee52ca3c9b477d3025f69512ae))
+
+### ⚙️ Miscellaneous Tasks
+
+- Publish the site package through the shared workflow - ([8073274](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/80732747190174a8902fb692c63e1fb67f6d7536))
+- Drop the one-off package deletion workflow - ([71841ff](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/71841ffb01bb59bf121233c65ebb6df56bb96bf6))
+- Use one delete mode for the old package - ([98726f7](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/98726f7c30bb25e3933e7851ec43fabd3f0925e9))
+- Delete the old package's remaining versions - ([842f761](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/842f761e77cf2110271482aa5c3729c76811d7e7))
+- Delete the package under the old name - ([df54fd3](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/df54fd3192e83adb439f883a097d6f48ffafd69c))
+
+### Action
+
+- Update version and update `CHANGELOG.md` - ([27e402d](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/27e402dc5730172547d19ac1b1991ecf60f62830))
+
+
 ## [0.54.2](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/compare/v0.54.1..v0.54.2) - 2026-11-30
 
 ### 🚜 Refactor
