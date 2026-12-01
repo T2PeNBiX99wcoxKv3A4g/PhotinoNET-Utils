@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.54.4](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/compare/v0.54.3..v0.54.4) - 2026-12-01
+
+### ⚙️ Miscellaneous Tasks
+
+- Drop the helpers Photino.NET now owns - ([f461950](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/f461950705d37ecd8b0856d80f3ac245642d0d36))
+
+### Action
+
+- Update version and update `CHANGELOG.md` - ([91cf413](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/91cf413594562ff9d639822bd26b4b4327fc8f10))
+
+
 ## [0.54.3](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/compare/v0.54.2..v0.54.3) - 2026-12-01
 
 ### 🚜 Refactor
