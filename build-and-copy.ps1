@@ -196,33 +196,6 @@ foreach ($target in $targets) {
         }
     }
 
-    # A project that has a site takes its pages from the shared package, so only its own data travels
-    # with it. The site sits next to the project folder, not inside it.
-    $appSite = Join-Path $targetRoot 'Site'
-    if (-not (Test-Path (Join-Path $appSite 'package.json'))) {
-        $appSite = Join-Path (Split-Path $targetRoot -Parent) 'Site'
-    }
-
-    $appSiteManifest = Join-Path $appSite 'package.json'
-
-    if (Test-Path $appSiteManifest) {
-        & node $setDependency $appSiteManifest $libDirectory $siteTgzName '@photino-net-utils/site'
-        if ($LASTEXITCODE -ne 0) { throw "Could not update $appSiteManifest" }
-
-        & node $updateLock (Join-Path $appSite 'package-lock.json') '@photino-net-utils/site' $siteTgz
-        if ($LASTEXITCODE -ne 0) { throw "Could not update the lockfile in $appSite" }
-
-        if (-not $SkipTargetInstall) {
-            $installedSite = Join-Path $appSite 'node_modules\@photino-net-utils\site'
-            if (Test-Path $installedSite) { Remove-Item -Recurse -Force $installedSite }
-
-            Write-Host "Installing the shared site in $appSite..." -ForegroundColor Cyan
-            Push-Location $appSite
-            try { npm install --force --no-audit --no-fund } finally { Pop-Location }
-            if ($LASTEXITCODE -ne 0) { throw "npm install failed in $appSite" }
-        }
-    }
-
     Write-Host "Copied to $libDirectory" -ForegroundColor Green
 }
 
