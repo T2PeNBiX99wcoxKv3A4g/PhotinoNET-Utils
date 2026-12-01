@@ -1,3 +1,4 @@
+using System.Runtime.Versioning;
 using System.Net.Sockets;
 using System.Reflection;
 using System.Security.Cryptography;
@@ -197,7 +198,17 @@ public sealed class StaticServer : IDisposable
             // The socket is created with the process umask; make it owner-only where the platform has
             // file modes. Windows uses the folder's ACL, which is already the user's profile.
             if (!OperatingSystem.IsWindows())
-                Try.Run(() => File.SetUnixFileMode(socketPath, UnixFileMode.UserRead | UnixFileMode.UserWrite));
+            {
+                try
+                {
+                    RestrictSocket(socketPath);
+                }
+                catch (Exception exception)
+                {
+                    // The socket still works; only its mode stays whatever the umask produced.
+                    System.Diagnostics.Debug.WriteLine($"Could not restrict the socket mode: {exception.Message}");
+                }
+            }
 
             return new(application, new Uri("http://localhost"), token, socketPath, relativeDataUrl, scheme);
         }
@@ -212,6 +223,10 @@ public sealed class StaticServer : IDisposable
         return new(application, uri, token, null, relativeDataUrl, scheme);
     }
 
+    /// <summary>Owner-only mode for the socket, which Windows does not have.</summary>
+    [UnsupportedOSPlatform("windows")]
+    private static void RestrictSocket(string path) =>
+        File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite);
     /// <summary>A short, unique socket path, or null when it would not fit in a socket address.</summary>
     private static string? UnixSocketPath()
     {
