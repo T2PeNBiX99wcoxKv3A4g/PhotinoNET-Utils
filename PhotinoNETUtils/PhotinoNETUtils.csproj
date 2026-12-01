@@ -52,16 +52,15 @@
               Visible="false"/>
     </ItemGroup>
 
-    <!-- The managed and native halves come from GitHub Packages. The release workflow passes the
-         versions it reads from the two releases; the defaults keep a plain build working. -->
+    <!-- The managed half comes from GitHub Packages. The release workflow passes the version it
+         reads from that release; the default keeps a plain build working. The native runtime is not
+         named here: the managed package already depends on the build that matches its ABI. -->
     <PropertyGroup>
-        <PhotinoManagedVersion Condition="'$(PhotinoManagedVersion)' == ''">4.4.0</PhotinoManagedVersion>
-        <PhotinoNativeRuntimeVersion Condition="'$(PhotinoNativeRuntimeVersion)' == ''">0.5.2</PhotinoNativeRuntimeVersion>
+        <PhotinoManagedVersion Condition="'$(PhotinoManagedVersion)' == ''">4.*</PhotinoManagedVersion>
     </PropertyGroup>
 
     <ItemGroup>
         <PackageReference Include="Photino.NET.Rs" Version="$(PhotinoManagedVersion)"/>
-        <PackageReference Include="Photino.Native.Rs" Version="$(PhotinoNativeRuntimeVersion)"/>
     </ItemGroup>
 
     <ItemGroup>
@@ -73,13 +72,13 @@
     </ItemGroup>
 
     <ItemGroup>
-        <PackageReference Include="JetBrains.Annotations" Version="2026.2.0"/>
-        <PackageReference Include="Microsoft.Data.Sqlite" Version="11.0.0"/>
-        <PackageReference Include="Microsoft.Extensions.FileProviders.Embedded" Version="11.0.0"/>
-        <PackageReference Include="Serilog" Version="4.4.1"/>
-        <PackageReference Include="Serilog.Sinks.Console" Version="6.1.1"/>
-        <PackageReference Include="Serilog.Sinks.File" Version="7.0.0"/>
-        <PackageReference Include="Tomlyn" Version="2.11.1"/>
+        <PackageReference Include="JetBrains.Annotations" Version="2026.*"/>
+        <PackageReference Include="Microsoft.Data.Sqlite" Version="11.*"/>
+        <PackageReference Include="Microsoft.Extensions.FileProviders.Embedded" Version="11.*"/>
+        <PackageReference Include="Serilog" Version="4.*"/>
+        <PackageReference Include="Serilog.Sinks.Console" Version="6.*"/>
+        <PackageReference Include="Serilog.Sinks.File" Version="7.*"/>
+        <PackageReference Include="Tomlyn" Version="2.*"/>
     </ItemGroup>
 
 </Project>

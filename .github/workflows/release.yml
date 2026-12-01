@@ -21,27 +21,24 @@ permissions:
   packages: write
 
 jobs:
-  # The published package depends on the managed and native packages, so their versions are read
-  # from the latest releases instead of being written here.
+  # The published package follows the managed release; the native runtime comes with it, so the
+  # pair cannot drift apart here.
   runtime-versions:
-    name: Read the runtime versions
+    name: Read the managed version
     runs-on: ubuntu-latest
     permissions:
       contents: read
     outputs:
       managed: ${{ steps.versions.outputs.managed }}
-      native: ${{ steps.versions.outputs.native }}
     steps:
-      - name: Read the latest releases
+      - name: Read the latest managed release
         id: versions
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           OWNER: ${{ github.repository_owner }}
         run: |
           managed=$(gh release view --repo "$OWNER/photino.NET" --json tagName --jq .tagName)
-          native=$(gh release view --repo "$OWNER/photino.Native.rs" --json tagName --jq .tagName)
           echo "managed=${managed#v}" >> "$GITHUB_OUTPUT"
-          echo "native=${native#v}" >> "$GITHUB_OUTPUT"
 
   release:
     needs: [ runtime-versions ]
@@ -61,7 +58,6 @@ jobs:
       publish_npm: false
       pack_properties: |
         PhotinoManagedVersion=${{ needs['runtime-versions'].outputs.managed }}
-        PhotinoNativeRuntimeVersion=${{ needs['runtime-versions'].outputs.native }}
       nuget_feed_owner: ${{ github.repository_owner }}
       filename: PhotinoNETUtils
       prerelease: false

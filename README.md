@@ -49,10 +49,10 @@ The package has none of `PhotinoTray`, `PhotinoNotifications`, `PhotinoShortcut`
 `PhotinoWindow.StartResizing` or a Linux `WindowHandle`, so this library does not compile against it,
 and an app cannot mix the two — both are the same `Photino.NET` assembly.
 
-The native half is not a package either: `Photino.Native` is built from `photino.Native.rs` and
-copied beside the executable (that project's own `build-and-copy`), so an app loads the same native
-code the managed side was built against. The stock `Photino.Native` package does not have the tray,
-the hot keys or the shell links.
+The native half comes with the managed package: `Photino.NET.Rs` depends on the
+`Photino.Native.Rs` release that carries the same ABI, and that package is what puts the library
+beside the executable. An app therefore loads the native code the managed side was built against.
+The stock `Photino.Native` package does not have the tray, the hot keys or the shell links.
 
 ## Consuming the built artifacts
 
