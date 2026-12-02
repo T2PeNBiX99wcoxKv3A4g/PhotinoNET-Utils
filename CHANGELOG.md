@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.54.7](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/compare/v0.54.6..v0.54.7) - 2026-12-02
+
+### 🐛 Bug Fixes
+
+- *(update)* Report download progress sooner and more often - ([97531ed](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/97531edd4cbf0542cd73506f3ff1e7beba32b965))
+
+### Action
+
+- Update version and update `CHANGELOG.md` - ([0e0d5b6](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/0e0d5b6fc3d9203e3280befcc43501a71be51526))
+
+
 ## [0.54.6](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/compare/v0.54.5..v0.54.6) - 2026-12-01
 
 ### 🐛 Bug Fixes
