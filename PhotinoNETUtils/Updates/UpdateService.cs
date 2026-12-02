@@ -124,6 +124,13 @@ public sealed class UpdateService : IDisposable
     /// </summary>
     private const int AssetAttempts = 3;
 
+    /// <summary>
+    ///     The shortest gap between two <c>update.progress</c> events. Small on purpose: an installer
+    ///     is a second or two of transfer, and a coarser gap collapses that into a couple of jumps
+    ///     that read as no progress at all.
+    /// </summary>
+    private const int ProgressInterval = 50;
+
     private static readonly TimeSpan CacheLifetime = TimeSpan.FromHours(6);
     private static readonly TimeSpan CheckTimeout = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan ChangelogTimeout = TimeSpan.FromSeconds(20);
@@ -298,9 +305,12 @@ public sealed class UpdateService : IDisposable
             if (_downloading)
                 return Ack(context, "update.download.result", false, "A download is already running.");
 
-        // Ask again instead of trusting the cached answer: it can be hours old, and the version
-        // it names must still be the one whose assets are about to be fetched.
-        var check = await ResolveAsync(true) ?? _cached;
+        // A cached answer that already offers an update is what the window used to draw its own
+        // "download and install" button, so it is good enough to start from: a fresh version read
+        // plus the asset probe would keep the dialogue without a percentage for another second or
+        // two. An answer that offers nothing still goes through the full check, which is what finds
+        // a release published since the cache was written.
+        var check = _cached is { Available: true } cached ? cached : await ResolveAsync(true);
         if (check is not { Available: true })
             return Ack(context, "update.download.result", false, "No update is available.");
 
@@ -328,9 +338,10 @@ public sealed class UpdateService : IDisposable
         try
         {
             Notify("update.progress", new UpdateProgressPayload("changelog", 0, 0, 0));
-            var changelog = (await Try.Run(() => ReadChangelogAsync(token))).GetOrNull();
-            if (changelog is { Length: > 0 })
-                Notify("update.changelog", new UpdateChangelogPayload(changelog));
+
+            // The notes are fetched beside the download, not in front of it: waiting for them held
+            // the bar at "no percentage" for a whole extra round trip before the first byte moved.
+            _ = PushChangelogAsync(token);
 
             var versionText = version.TrimStart('v', 'V');
             var fileName = _options.AssetPattern.Replace("{version}", versionText);
@@ -344,10 +355,16 @@ public sealed class UpdateService : IDisposable
             response.EnsureSuccessStatusCode();
 
             var total = response.Content.Headers.ContentLength ?? 0;
+
+            // A determinate start as soon as the size is known, so the bar can show the total and
+            // grow from zero instead of sweeping until the first chunk happens to arrive.
+            Notify("update.progress",
+                new UpdateProgressPayload("downloading", 0, total, total > 0 ? 0 : -1));
+
             await using var source = await response.Content.ReadAsStreamAsync(token);
 
             long downloaded = 0;
-            var lastPercent = -2;
+            var lastPercent = total > 0 ? 0 : -2;
             var lastTick = 0L;
 
             await using (var target = File.Create(part))
@@ -365,7 +382,10 @@ public sealed class UpdateService : IDisposable
                         : -1;
                     var now = Environment.TickCount64;
 
-                    if (percent == lastPercent || now - lastTick < 150 && percent != 100)
+                    // A short interval, not a long one: the installer is often only a second or two
+                    // of transfer, and a coarse interval turns that into a couple of jumps that read
+                    // as no progress at all.
+                    if (percent == lastPercent || now - lastTick < ProgressInterval && percent != 100)
                         continue;
 
                     Notify("update.progress",
@@ -428,6 +448,19 @@ public sealed class UpdateService : IDisposable
             await Task.Delay(AssetRetryDelay, token);
         }
     }
+
+    /// <summary>
+    ///     Reads the release notes and pushes them. Started beside the download, so a slow raw host
+    ///     holds neither the transfer nor the percentage back; a failure only leaves the notes out.
+    /// </summary>
+    private Task PushChangelogAsync(CancellationToken token) =>
+        Try.Run(async () =>
+        {
+            var changelog = await ReadChangelogAsync(token);
+
+            if (changelog is { Length: > 0 })
+                Notify("update.changelog", new UpdateChangelogPayload(changelog));
+        });
 
     private async Task<string?> ReadChangelogAsync(CancellationToken token)
     {
