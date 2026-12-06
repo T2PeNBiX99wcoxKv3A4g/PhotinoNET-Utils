@@ -15,6 +15,10 @@
         <RepositoryUrl>https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils</RepositoryUrl>
         <RepositoryType>git</RepositoryType>
         <PackageTags>photino;desktop;kestrel;serilog;settings;localization</PackageTags>
+        <!-- The apps that use this library trim today and can publish Native AOT; the analysis runs
+             here so a reflection hazard is a warning in this repository instead of a runtime failure
+             in every consumer. -->
+        <IsAotCompatible>true</IsAotCompatible>
     </PropertyGroup>
 
     <!-- Notifications and shortcuts go through the native library, so no Windows projection and no

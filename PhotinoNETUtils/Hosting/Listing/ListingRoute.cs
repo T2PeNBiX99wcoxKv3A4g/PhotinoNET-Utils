@@ -36,8 +36,14 @@ public static class ListingRoute
         var suffix = options.Route.Trim('/');
         var route = suffix.Length == 0 ? $"/data/{token}" : $"/data/{token}/{suffix}";
 
-        app.MapGet(route, (Delegate)((HttpContext context) => ListAsync(context, cache, options)));
+        // The RequestDelegate overload binds nothing at runtime: the Delegate overload goes through
+        // RequestDelegateFactory, which needs reflection and is not something a trimmed or AOT
+        // build can lean on.
+        app.MapGet(route, (RequestDelegate)(context => RunAsync(context, cache, options)));
     }
+
+    private static async Task RunAsync(HttpContext context, ListingCache cache, ListingRouteOptions options) =>
+        await (await ListAsync(context, cache, options)).ExecuteAsync(context);
 
     private static async Task<IResult> ListAsync(HttpContext context, ListingCache cache,
         ListingRouteOptions options)
