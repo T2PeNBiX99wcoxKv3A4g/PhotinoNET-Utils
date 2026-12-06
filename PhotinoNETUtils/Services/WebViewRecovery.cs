@@ -1,6 +1,8 @@
 using JetBrains.Annotations;
 using Photino.NET;
+using PhotinoNetUtils.Extensions;
 using PhotinoNetUtils.Messaging;
+using PhotinoNetUtils.Utils;
 using Serilog;
 
 namespace PhotinoNetUtils.Services;
@@ -61,6 +63,12 @@ public sealed class WebViewRecovery : IDisposable
     }
 
     /// <summary>Reloads the configured URL now; returns false if Photino refused the navigation.</summary>
+    /// <remarks>
+    ///     This is the action behind the tray's recovery command, which exists for a window that shows
+    ///     nothing. A page that was suspended for a hidden window has its browser control hidden, and
+    ///     a navigation loads the document without ever making it visible again, so the page is
+    ///     resumed before the URL is loaded. Resuming a page that was never suspended costs one call.
+    /// </remarks>
     public bool Reload()
     {
         lock (_gate)
@@ -72,6 +80,9 @@ public sealed class WebViewRecovery : IDisposable
             _automaticReloads = 0;
             _automaticRecoveryDisabled = false;
         }
+
+        Try.Run(() => _window.Invoke(() => _window.SetPageSuspended(false)))
+            .OnFailure(ex => Log.Debug(ex, "Could not resume the page before reloading"));
 
         return Navigate("manual");
     }

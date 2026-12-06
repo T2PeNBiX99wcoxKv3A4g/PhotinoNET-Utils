@@ -151,19 +151,26 @@ public sealed class PageSuspension : IDisposable
 
     private void Resume()
     {
-        lock (_gate)
-            if (!_suspended)
-                return;
+        bool wasSuspended;
 
+        lock (_gate)
+        {
+            wasSuspended = _suspended;
+            _suspended = false;
+        }
+
+        // Always asked, not only when the flag says so: a suspend that landed while the window was
+        // being shown leaves the page suspended with the flag already cleared, and the window then
+        // shows an empty frame no navigation fills in. Resuming a loaded page costs one call.
         var state = PhotinoPageState.Unsupported;
 
         Try.Run(() => _window.Invoke(() => state = _window.SetPageSuspended(false)))
             .OnFailure(ex => Log.Debug(ex, "Could not resume the page"));
 
-        lock (_gate)
-            _suspended = false;
-
-        Log.Information("Restored the page ({State})", state);
-        Resumed?.Invoke();
+        if (wasSuspended)
+        {
+            Log.Information("Restored the page ({State})", state);
+            Resumed?.Invoke();
+        }
     }
 }
