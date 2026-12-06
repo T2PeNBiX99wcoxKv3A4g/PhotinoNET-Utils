@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.54.8](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/compare/v0.54.7..v0.54.8) - 2026-12-06
+
+### 🐛 Bug Fixes
+
+- Let the recovery command bring a suspended page back - ([d533a88](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/d533a8839a519e972c2a6f8fb11ac2c9e89fbb19))
+- Make the listing route and the package AOT compatible - ([005eb3f](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/005eb3f0ae2411e163f3278ee3b372dd02ffa622))
+
+### Action
+
+- Update version and update `CHANGELOG.md` - ([82b414f](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/82b414f0414610493f55ea017ef900f244182ab3))
+
+
 ## [0.54.7](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/compare/v0.54.6..v0.54.7) - 2026-12-02
 
 ### 🐛 Bug Fixes
