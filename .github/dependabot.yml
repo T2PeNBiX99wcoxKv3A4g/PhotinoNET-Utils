@@ -10,7 +10,18 @@ updates:
     groups:
       nuget:
         patterns: [ "*" ]
-        update-types: [ "minor", "patch" ]
+    commit-message:
+      prefix: "chore"
+      include: "scope"
+
+  # The source generator - PhotinoNETUtils.Generators/PhotinoNETUtils.Generators.csproj
+  - package-ecosystem: nuget
+    directory: /PhotinoNETUtils.Generators
+    schedule:
+      interval: daily
+    groups:
+      nuget-generators:
+        patterns: [ "*" ]
     commit-message:
       prefix: "chore"
       include: "scope"
@@ -24,7 +35,6 @@ updates:
     groups:
       npm:
         patterns: [ "*" ]
-        update-types: [ "minor", "patch" ]
     commit-message:
       prefix: "chore"
       include: "scope"
@@ -34,6 +44,9 @@ updates:
     directory: /
     schedule:
       interval: daily
+    groups:
+      github-actions:
+        patterns: [ "*" ]
     commit-message:
       prefix: "chore"
       include: "scope"
