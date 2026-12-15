@@ -32,9 +32,7 @@ public static partial class PathGlob
         if (basePath.Length > 0 && CouldContainMatch(target, glob))
             return true;
 
-        var comparison = OperatingSystem.IsWindows()
-            ? StringComparison.OrdinalIgnoreCase
-            : StringComparison.Ordinal;
+        var comparison = PathComparison.Comparison;
 
         // Deleting a parent would take the protected base down with it.
         return basePath.Length > 0
@@ -58,9 +56,7 @@ public static partial class PathGlob
         if (glob.Length == 0 || basePath.Length == 0)
             return false;
 
-        var comparison = OperatingSystem.IsWindows()
-            ? StringComparison.OrdinalIgnoreCase
-            : StringComparison.Ordinal;
+        var comparison = PathComparison.Comparison;
 
         if (basePath.Equals(target, comparison))
             return true;
@@ -186,9 +182,7 @@ public static partial class PathGlob
         var separator = Path.DirectorySeparatorChar;
         var targetParts = target.Split(separator, StringSplitOptions.RemoveEmptyEntries);
         var patternParts = pattern.Split(separator, StringSplitOptions.RemoveEmptyEntries);
-        var comparison = OperatingSystem.IsWindows()
-            ? StringComparison.OrdinalIgnoreCase
-            : StringComparison.Ordinal;
+        var comparison = PathComparison.Comparison;
 
         return MatchPrefix(targetParts, 0, patternParts, 0, comparison);
     }
@@ -230,9 +224,7 @@ public static partial class PathGlob
         var separator = Path.DirectorySeparatorChar;
         var targetParts = target.Split(separator, StringSplitOptions.RemoveEmptyEntries);
         var patternParts = pattern.Split(separator, StringSplitOptions.RemoveEmptyEntries);
-        var comparison = OperatingSystem.IsWindows()
-            ? StringComparison.OrdinalIgnoreCase
-            : StringComparison.Ordinal;
+        var comparison = PathComparison.Comparison;
 
         return MatchSegments(targetParts, 0, patternParts, 0, comparison);
     }

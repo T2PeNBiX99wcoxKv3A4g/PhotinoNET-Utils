@@ -13,6 +13,19 @@ public static class TrayIconFactory
     public static bool IsToolkitReady => true;
 
     /// <summary>
+    ///     Whether the platform can show a notification-area tray icon at all: Windows always has a
+    ///     tray, Linux needs an AppIndicator library loaded, and other platforms have none. A tray
+    ///     that is supported can still fail to start, which only <see cref="ITrayIcon.Start" /> knows.
+    /// </summary>
+    public static bool IsSupported =>
+        IsSupportedFor(OperatingSystem.IsWindows(), OperatingSystem.IsLinux(),
+            OperatingSystem.IsLinux() ? LinuxDiagnostics.AppIndicatorLibrary : null);
+
+    /// <summary>Platform capability check with explicit platform flags, for callers and tests.</summary>
+    public static bool IsSupportedFor(bool windows, bool linux, string? appIndicatorLibrary) =>
+        windows || linux && appIndicatorLibrary is not null;
+
+    /// <summary>
     ///     Creates the tray icon. <see cref="ITrayIcon.Start" /> has to run on the thread that owns the
     ///     window: the icon reports through that window's message queue.
     /// </summary>

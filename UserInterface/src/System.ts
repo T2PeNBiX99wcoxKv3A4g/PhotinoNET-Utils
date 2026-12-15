@@ -20,6 +20,18 @@ export async function getAppInfo(): Promise<AppInfo> {
     return await Native.request<AppInfo>("app.info");
 }
 
+/** Body of `app.tray`: whether the host has a notification-area tray icon right now. */
+export interface TrayStatus {
+    available: boolean;
+}
+
+/** Reads whether the desktop host can show a tray icon: Linux without AppIndicator and a failed tray both report false. */
+export async function getTrayStatus(): Promise<TrayStatus> {
+    if (!Native.available) return {available: false};
+
+    return await Native.request<TrayStatus>("app.tray");
+}
+
 /** Body of `app.startup`. */
 export interface StartupStatus {
     /** False on platforms with no per-user Startup folder. */

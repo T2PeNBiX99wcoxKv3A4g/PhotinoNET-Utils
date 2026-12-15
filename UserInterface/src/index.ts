@@ -33,6 +33,7 @@ export type {MarkdownProps} from "./Markdown";
 export {
     type AppInfo,
     type StartupStatus,
+    type TrayStatus,
     type UpdateAck,
     type UpdateChangelog,
     type UpdateCheck,
@@ -41,6 +42,7 @@ export {
     cancelUpdateDownload,
     checkForUpdates,
     getAppInfo,
+    getTrayStatus,
     getUpdateStatus,
     installUpdate,
     onUpdateChangelog,

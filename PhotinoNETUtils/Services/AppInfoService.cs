@@ -1,5 +1,6 @@
 using System.Reflection;
 using JetBrains.Annotations;
+using PhotinoNetUtils.Interop;
 using PhotinoNetUtils.Messaging;
 
 namespace PhotinoNetUtils.Services;
@@ -8,13 +9,18 @@ namespace PhotinoNetUtils.Services;
 [PublicAPI]
 public sealed record AppInfoPayload(string Version, string Platform, string LogDirectory, bool Rounded, bool Debug);
 
-/// <summary>What the shared <c>app.info</c> handler reports.</summary>
+/// <summary>Body for <c>app.tray</c> and its <c>app.tray.changed</c> event.</summary>
+[PublicAPI]
+public sealed record TrayAvailablePayload(bool Available);
+
+/// <summary>What the shared <c>app.info</c> and <c>app.tray</c> handlers report.</summary>
 [PublicAPI]
 public sealed record AppInfoOptions(
     Assembly Assembly,
     string LogDirectory,
     bool Debug,
-    Func<bool>? Rounded = null);
+    Func<bool>? Rounded = null,
+    Func<bool>? TrayAvailable = null);
 
 /// <summary>Answers <c>app.info</c> with the running build's version, platform and log folder.</summary>
 /// <remarks>
@@ -49,4 +55,13 @@ public sealed partial class AppInfoService : IDisposable
                 rounded,
                 _options.Debug));
     }
+
+    /// <summary>
+    ///     Reports whether the tray is available right now. The app supplies its own answer once the
+    ///     tray has started; without one the platform capability is the answer.
+    /// </summary>
+    [NativeMessage("app.tray")]
+    private NativeResponse Tray(NativeContext context) =>
+        context.Reply("app.tray.result",
+            new TrayAvailablePayload(_options.TrayAvailable?.Invoke() ?? TrayIconFactory.IsSupported));
 }
