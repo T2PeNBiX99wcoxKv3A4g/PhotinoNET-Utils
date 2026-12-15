@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.55.1](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/compare/v0.55.0..v0.55.1) - 2026-12-15
+
+### ⚙️ Miscellaneous Tasks
+
+- *(dependabot)* Add missing projects and group all updates - ([ee074d1](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/ee074d10c885dd2afa99edb7e56adc8c248c2a0c))
+
+### Action
+
+- Update version and update `CHANGELOG.md` - ([d7d3c96](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/d7d3c96741498ad0a74d86f42ece82dd28fae82d))
+
+
 ## [0.55.0](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/compare/v0.54.8..v0.55.0) - 2026-12-15
 
 ### ⛰️  Features
