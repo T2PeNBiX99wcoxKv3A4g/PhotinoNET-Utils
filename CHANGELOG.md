@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.55.0](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/compare/v0.54.8..v0.55.0) - 2026-12-15
+
+### ⛰️  Features
+
+- Share path comparison and tray capability with apps - ([5f26bad](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/5f26bad76f5f8a9fda67f360dd91446ffa7f7066))
+
+### ⚙️ Miscellaneous Tasks
+
+- *(dependabot)* Align the auto-merge caller with the shared definition - ([707e458](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/707e4588344b176da5cadfa40edb38058a775cd3))
+- Keep workflow-only pushes out of the release trigger - ([a783f69](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/a783f69d9a352287b9be6943d7fe20548a738b72))
+
+### Action
+
+- Update version and update `CHANGELOG.md` - ([8f41ed9](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/8f41ed9767a04d8d33432633e73bf96897dc4ed2))
+
+
 ## [0.54.8](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/compare/v0.54.7..v0.54.8) - 2026-12-06
 
 ### 🐛 Bug Fixes
