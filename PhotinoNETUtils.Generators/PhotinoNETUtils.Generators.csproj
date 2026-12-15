@@ -17,10 +17,10 @@
     </ItemGroup>
 
     <ItemGroup>
-        <!-- Pinned to the Roslyn version that ships with the .NET 11.0.1xx SDK: a newer analyzer
-             assembly is rejected by the compiler with CS9057 and its generated handlers vanish. -->
-        <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.12.0" PrivateAssets="all"/>
-        <PackageReference Include="Microsoft.CodeAnalysis.Analyzers" Version="5.12.0" PrivateAssets="all"/>
+        <!-- Matches the Microsoft.Net.Compilers.Toolset version in PhotinoNETUtils; a newer analyzer
+             assembly than the compiler is rejected with CS9057 and its generated handlers vanish. -->
+        <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.13.0" PrivateAssets="all"/>
+        <PackageReference Include="Microsoft.CodeAnalysis.Analyzers" Version="5.13.0" PrivateAssets="all"/>
     </ItemGroup>
 
 </Project>

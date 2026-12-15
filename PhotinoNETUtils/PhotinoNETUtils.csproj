@@ -64,6 +64,7 @@
     </PropertyGroup>
 
     <ItemGroup>
+        <PackageReference Include="Microsoft.Net.Compilers.Toolset" Version="5.13.0" PrivateAssets="all"/>
         <PackageReference Include="Photino.NET.Rs" Version="$(PhotinoManagedVersion)"/>
     </ItemGroup>
 
