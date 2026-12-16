@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.55.2](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/compare/v0.55.1..v0.55.2) - 2026-12-16
+
+### ⚙️ Miscellaneous Tasks
+
+- Update Photino.NET.Rs to 4.4.12 - ([5e58235](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/5e582352dfc3135d704f4797e28269f8f868036a))
+
+### Action
+
+- Update version and update `CHANGELOG.md` - ([16c1a9d](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/16c1a9dd13e47553d56a259485a03deaf9e3a3a2))
+
+
 ## [0.55.1](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/compare/v0.55.0..v0.55.1) - 2026-12-15
 
 ### ⚙️ Miscellaneous Tasks
