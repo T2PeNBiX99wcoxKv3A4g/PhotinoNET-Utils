@@ -3,15 +3,17 @@
 The `window.external` request/response bridge shared by the Photino front-ends, plus the global
 `External` type declaration.
 
-It is consumed as a local package, without a build step:
+It is consumed as a published package from GitHub Packages, without a build step:
 
 ```json
 {
   "dependencies": {
-    "@t2penbix99wcoxkv3a4g/photino-net-utils": "file:../../../PhotinoNETUtils/UserInterface"
+    "@t2penbix99wcoxkv3a4g/photino-net-utils": "^<version>"
   }
 }
 ```
+
+Use the package version that matches the app's `Photino.NET.Utils` NuGet reference.
 
 ```ts
 import {Native} from "@t2penbix99wcoxkv3a4g/photino-net-utils";
@@ -114,15 +116,22 @@ an app only names them in its own `package.json`:
 }
 ```
 
-All three are run from the app's `UserInterface` directory and resolve their paths from it.
+All three are run from the app's `UserInterface` directory and resolve their paths from it. Run
+`dotnet restore` (or a build) first so the NuGet package cache contains `Photino.NET.Utils`.
 
 - **copy-build.mjs** replaces `../Resources/wwwroot` with the Vite `build` output.
 - **generate-code.mjs** regenerates `src/api/i18n.generated.ts` from the translation catalogue in
-  `../Resources/i18n/en.jsonc` with the CodeGen DLL from the Photino.NET.Utils NuGet package (or a
-  legacy `../Libs/CodeGen/<rid>` copy when present).
+  `../Resources/i18n/en.jsonc` with the CodeGen DLL from the `Photino.NET.Utils` NuGet package. It
+  locates the package cache through the shared `nuget.mjs` resolver and executes
+  `tools/net11.0/any/PhotinoNETUtils.CodeGen.dll` with `dotnet`; no vendored CodeGen copy is used.
 - **generate-attributions.mjs** writes `src/data/attributions.ts` with every project the app ships:
   npm packages from `node_modules`, NuGet packages from the `PackageReference` entries and their
-  nuspec, Rust crates from every `Cargo.lock`, and whatever `attributions.config.json` adds.
+  nuspecs in the NuGet package cache (resolved through `nuget.mjs`, including ranged references
+  from `obj/project.assets.json`), Rust crates from every `Cargo.lock`, and whatever
+  `attributions.config.json` adds.
+- **nuget.mjs** is the shared resolver for the NuGet global-packages cache (`NUGET_PACKAGES`,
+  `obj/project.assets.json` package folders, `dotnet nuget locals global-packages`,
+  `~/.nuget/packages`) and restored package versions.
 
 ### attributions.config.json
 

@@ -1,7 +1,8 @@
 # Photino.NET Utils
 
 Shared plumbing for Photino.NET desktop apps — the pieces Photino itself does not provide. It is a
-plain class library (`net11.0`) plus two npm packages: the front-end bridge and the shared site.
+plain class library (`net11.0`) on NuGet (`Photino.NET.Utils`) plus a front-end npm package
+(`@t2penbix99wcoxkv3a4g/photino-net-utils`).
 
 Anything the native layer owns lives in `Photino.NET` now — the tray icon, notifications, shell
 links, global hot keys, and dragging or resizing a frameless window. This library keeps the host
@@ -34,8 +35,7 @@ helpers the managed side still needs.
 | `Updates`                 | `UpdateService`: answers `update.status`, `check`, `download`, `cancel` and `install`, and pushes `update.progress` / `update.changelog`                                                                                                                                                                                                       |
 | `Utils`                   | `Result<T>`, `Try`, `[Singleton]` and `SingletonRegistry`                                                                                                                                                                                                                                                         |
 | `Extensions`              | Result/exception/string/object helpers                                                                                                                                                                                                                                                                                                         |
-| `UserInterface`           | `@t2penbix99wcoxkv3a4g/photino-net-utils`: the `window.external` bridge, binary data client, settings and system helpers, React localization, window chrome and Markdown                                                                                                                                                                                     |
-| `Site`                    | `@photino-net-utils/site`: the landing page and documentation site an app fills with its own text, colours and pages                                                                                                                                                                                                                           |
+| `UserInterface`           | `@t2penbix99wcoxkv3a4g/photino-net-utils`: the `window.external` bridge, binary data client, settings and system helpers, React localization, window chrome, Markdown and shared front-end scripts |
 
 ## Which Photino
 
@@ -54,108 +54,92 @@ The native half comes with the managed package: `Photino.NET.Rs` depends on the
 beside the executable. An app therefore loads the native code the managed side was built against.
 The stock `Photino.Native` package does not have the tray, the hot keys or the shell links.
 
-## Consuming the built artifacts
+## Consuming
 
-Each consumer in this family keeps a copy of the built artifacts in its own `Libs` folder and
-references them directly:
+`Photino.NET.Utils` is consumed as a NuGet package from GitHub Packages. The package contains
+everything a consumer needs:
 
-```
-<app>/Libs/PhotinoNETUtils.dll
-<app>/Libs/PhotinoNETUtils.Generators.dll
-<app>/Libs/photino-net-utils-bridge-<version>.tgz
-<app>/Libs/photino-net-utils-site-<version>.tgz   (only when the app has a Site)
-<app>/Libs/CodeGen/<rid>/PhotinoNETUtils.CodeGen  (one folder per build machine)
-```
+- `lib/net11.0/PhotinoNETUtils.dll` — the managed library
+- `analyzers/dotnet/cs/PhotinoNETUtils.Generators.dll` — the source generators and analyzers,
+  picked up automatically by `PackageReference`
+- `tools/net11.0/any/PhotinoNETUtils.CodeGen.dll` (with its `.deps.json` and `.runtimeconfig.json`)
+  — the TypeScript settings/localization CLI, run through `dotnet`
 
-Reference the DLL directly:
+Apps reference the package instead of vendoring DLLs, generators or CodeGen executables:
 
 ```xml
 <ItemGroup>
-    <Reference Include="PhotinoNETUtils">
-        <HintPath>Libs\PhotinoNETUtils.dll</HintPath>
-        <Private>true</Private>
-    </Reference>
+    <PackageReference Include="Photino.NET.Utils" Version="0.55.2" GeneratePathProperty="true" />
 </ItemGroup>
 ```
 
-and the npm packages from the app's `UserInterface/package.json` (and `Site/package.json`):
+`GeneratePathProperty` defines `$(PkgPhotino_NET_Utils)` pointing at the restored package folder,
+which is where the MSBuild targets find the CodeGen DLL:
+
+```xml
+<PropertyGroup>
+    <SettingsCodeGenPath>$(PkgPhotino_NET_Utils)/tools/net11.0/any/PhotinoNETUtils.CodeGen.dll</SettingsCodeGenPath>
+</PropertyGroup>
+
+<!-- The translation keys are not a build product; the file is read directly. -->
+<Target Name="GenerateLocalizationKeys" BeforeTargets="BeforeBuild"
+        Condition="Exists('$(SettingsCodeGenPath)')"
+        Inputs="$(MSBuildProjectDirectory)/Resources/i18n/en.jsonc;$(SettingsCodeGenPath)"
+        Outputs="$(MSBuildProjectDirectory)/UserInterface/src/api/i18n.generated.ts">
+    <Exec Command="dotnet &quot;$(SettingsCodeGenPath)&quot; --i18n &quot;$(MSBuildProjectDirectory)/Resources/i18n/en.jsonc&quot; --i18n-out &quot;$(MSBuildProjectDirectory)/UserInterface/src/api/i18n.generated.ts&quot;"/>
+</Target>
+
+<!-- The settings come from the compiled model, so the interface cannot disagree with the app. -->
+<Target Name="GenerateSettingsTypes" AfterTargets="CoreCompile"
+        Condition="Exists('$(SettingsCodeGenPath)')"
+        Inputs="@(IntermediateAssembly);$(SettingsCodeGenPath)"
+        Outputs="$(MSBuildProjectDirectory)/UserInterface/src/api/settings.generated.ts;$(MSBuildProjectDirectory)/UserInterface/src/api/settings.schema.json">
+    <Exec Command="dotnet &quot;$(SettingsCodeGenPath)&quot; --assembly &quot;@(IntermediateAssembly)&quot; --out &quot;$(MSBuildProjectDirectory)/UserInterface/src/api/settings.generated.ts&quot; --schema &quot;$(MSBuildProjectDirectory)/UserInterface/src/api/settings.schema.json&quot;"/>
+</Target>
+```
+
+The forward slashes in `SettingsCodeGenPath` work on both Windows and Linux MSBuild. Run
+`dotnet restore` (or a build) before invoking the front-end scripts: they also locate the CodeGen
+DLL in the NuGet package cache.
+
+The front-end package is consumed from GitHub Packages through the app's
+`UserInterface/package.json`, with a normal semver range rather than a local tarball:
 
 ```json
 {
   "dependencies": {
-    "@t2penbix99wcoxkv3a4g/photino-net-utils": "file:../Libs/t2penbix99wcoxkv3a4g-photino-net-utils-0.48.0.tgz",
-    "@photino-net-utils/site": "file:../Libs/photino-net-utils-site-1.1.0.tgz"
+    "@t2penbix99wcoxkv3a4g/photino-net-utils": "^0.55.2"
   }
 }
 ```
 
-`build-and-copy` builds the DLL, both tarballs and the CodeGen binaries, copies them into the
-configured consumers, updates the dependency paths, and refreshes their `node_modules`.
+The npm package carries the bridge and the shared front-end scripts (`generate-code.mjs`,
+`generate-attributions.mjs`, `copy-build.mjs` and the shared `nuget.mjs` resolver). The scripts
+resolve the installed `Photino.NET.Utils` package from the NuGet global-packages cache (respecting
+`NUGET_PACKAGES`, `obj/project.assets.json`, `dotnet nuget locals global-packages` and
+`~/.nuget/packages`) and execute `PhotinoNETUtils.CodeGen.dll` with `dotnet`. No vendored
+assemblies, manual analyzer entries or copied CodeGen executables are used.
 
-The `Photino.NET.dll` beside them is not this repository's product: `photino.NET` has its own
-`build-and-copy`, and its config has to list `../PhotinoNETUtils/PhotinoNETUtils` as a target,
-otherwise this library keeps compiling against the copy in its `Libs` and never sees a new one. The
-native library is not needed here — this project is a class library, and each app copies
-`Photino.Native.dll` / `.so` from its own `Libs` beside its executable, where `Photino.NET` loads it.
+A `PackageReference` flows the library's NuGet dependencies and analyzers. The app still
+configures:
 
-Create the local config from the example (it contains machine-specific paths, so it is git-ignored):
-
-```bash
-cp build-and-copy.config.example.json build-and-copy.config.json
-```
-
-```json
-{
-  "libsDirectory": "Libs",
-  "userInterfaceDirectory": "UserInterface",
-  "targets": [
-    { "name": "MyApp", "path": "../MyApp/MyApp" }
-  ]
-}
-```
-
-`path` is resolved relative to the config file. Then run the script for the platform:
-
-```bash
-# Windows
-pwsh ./build-and-copy.ps1
-
-# Linux / macOS
-./build-and-copy.sh
-
-# MSYS2: run it from the MSYS2 shell (the shebang uses /bin/bash)
-./build-and-copy.sh
-```
-
-If PowerShell resolves `bash` to the Windows WSL alias instead of MSYS2, call it explicitly:
-
-```powershell
-& "$env:USERPROFILE\scoop\apps\msys2\current\usr\bin\bash.exe" ./build-and-copy.sh
-```
-
-Both accept `--config <file>` (`-Config` on PowerShell), `--skip-npm` (`-SkipNpm`) and
-`--skip-target-install` (`-SkipTargetInstall`).
-
-A `Reference` does not flow package dependencies, so the app still needs:
-
-- `Photino.NET` — [the fork](https://github.com/T2PeNBiX99wcoxKv3A4g/photino.NET) this library is
-  built against (`Libs\Photino.NET.dll`), plus [its native library](https://github.com/T2PeNBiX99wcoxKv3A4g/photino.Native.rs)
-  copied beside the executable; the tray, notifications, shell links and hot keys live there. Neither
-  has a NuGet package that can be substituted: the managed package is a different build, and the
-  native one is built from the Rust repository.
+- `Photino.NET.Rs` / `Photino.Native.Rs` — the fork's packages from GitHub Packages ([managed
+  fork](https://github.com/T2PeNBiX99wcoxKv3A4g/photino.NET),
+  [native fork](https://github.com/T2PeNBiX99wcoxKv3A4g/photino.Native.rs)); the tray,
+  notifications, shell links and hot keys live there. `Photino.NET.Utils` depends on
+  `Photino.NET.Rs`, which brings the matching native runtime, and apps that pin versions reference
+  the two packages explicitly.
 - `<GenerateEmbeddedFilesManifest>true</GenerateEmbeddedFilesManifest>`
-- `Microsoft.Extensions.FileProviders.Embedded` — the embedded manifest is generated by that
-  package's build targets, and the manifest provider is also used at runtime
-- `<FrameworkReference Include="Microsoft.AspNetCore.App" />` (Kestrel)
-- `Serilog`, `Serilog.Sinks.Console`, `Serilog.Sinks.File` if it calls `Logging.Initialize`
-- `Microsoft.Data.Sqlite` for `SqliteDatabase`, `Tomlyn` for `TomlSettingsStore`
-- the analyzer, to use `[SettingsModel]` or `[NativeMessage]`:
+- `<AdditionalFiles Include="Resources\i18n\*.jsonc" />` for the localization generator and
+  analyzers (see [Analyzers](#analyzers))
+- `<FrameworkReference Include="Microsoft.AspNetCore.App" />` (Kestrel); `Serilog`,
+  `Serilog.Sinks.Console`, `Serilog.Sinks.File` if the app calls `Logging.Initialize`; and direct
+  references to `Microsoft.Data.Sqlite` or `Tomlyn` if the app uses `SqliteDatabase` or
+  `TomlSettingsStore` itself.
 
-  ```xml
-  <ItemGroup>
-      <Analyzer Include="Libs\PhotinoNETUtils.Generators.dll" />
-  </ItemGroup>
-  ```
+The generators and analyzers for `[SettingsModel]`, `[NativeMessage]`, `[Singleton]`,
+`[SettingsPayload]` and localization arrive automatically with the package; nothing else needs to
+be added to the project.
 
 ## Usage
 
@@ -876,11 +860,11 @@ keeps the first entry. Fix it by renaming or removing the duplicate in the `.jso
 delete or weaken the rule to make a build pass — the duplicate would come back as a silently
 missing translation.
 
-The two localization features read the files added as `AdditionalFiles`:
+The analyzers ship in the `Photino.NET.Utils` NuGet package and are picked up automatically by
+`PackageReference`. The two localization features read the files added as `AdditionalFiles`:
 
 ```xml
 <ItemGroup>
-    <Analyzer Include="Libs\PhotinoNETUtils.Generators.dll" />
     <AdditionalFiles Include="Resources\i18n\*.jsonc" />
 </ItemGroup>
 ```
@@ -890,20 +874,22 @@ They then generate `LocalizationKeys` in the project's root namespace, so a call
 
 ### TypeScript settings types
 
-A Roslyn source generator can only add C#, so the TypeScript side is a small CLI. It is published as
-one framework-dependent single-file executable per platform, so a Windows machine can cross-publish
-the Linux one; native AOT cannot cross-compile. The file only runs on a build machine, which always
-has the runtime:
+A Roslyn source generator can only add C#, so the TypeScript side is a small CLI. It ships inside
+the `Photino.NET.Utils` NuGet package under `tools/net11.0/any/PhotinoNETUtils.CodeGen.dll` with its
+`.deps.json` and `.runtimeconfig.json`, and runs on any build machine through `dotnet`:
 
 ```bash
-dotnet publish PhotinoNETUtils.CodeGen -c Release -r win-x64 -o out
-out/PhotinoNETUtils.CodeGen.exe \
+dotnet "$PkgPhotino_NET_Utils/tools/net11.0/any/PhotinoNETUtils.CodeGen.dll" \
   --assembly ../MyApp/MyApp/bin/Release/net11.0/MyApp.dll \
   --out ../MyApp/MyApp/UserInterface/src/api/settings.generated.ts \
   --schema ../MyApp/MyApp/UserInterface/src/api/settings.schema.json \
   --i18n ../MyApp/MyApp/Resources/i18n/en.jsonc \
   --i18n-out ../MyApp/MyApp/UserInterface/src/api/i18n.generated.ts
 ```
+
+`PkgPhotino_NET_Utils` is the package folder MSBuild exposes when the `PackageReference` sets
+`GeneratePathProperty="true"`. The command shape is the same on every platform; no per-RID
+executable is needed.
 
 It reads the compiled model and writes a `{Model}Generated` interface plus a JSON schema with the
 comments and numeric limits; with `--i18n` it also writes the `LocalizationKey` union of every
@@ -912,35 +898,39 @@ translated key.
 The model is read from metadata, where `#if`, partial files, `const` references and `nameof` are
 already resolved, so the interface cannot disagree with the running app. That also means it runs
 after the C# compile and a failed compile produces no new files. Two settings sharing one key, or one
-assembly declaring two `[SettingsModel]` types, stop the build. `build-and-copy` publishes `win-x64`
-and `linux-x64` and copies both to `Libs/CodeGen/<rid>/`, so a fresh checkout has the executable for
-either build machine. An app runs the one that matches its host from an MSBuild target:
+assembly declaring two `[SettingsModel]` types, stop the build. An app runs the packaged DLL from
+MSBuild targets:
 
 ```xml
+<ItemGroup>
+    <PackageReference Include="Photino.NET.Utils" Version="0.55.2" GeneratePathProperty="true" />
+</ItemGroup>
+
 <PropertyGroup>
-    <SettingsCodeGenPath>$(MSBuildProjectDirectory)\Libs\CodeGen\$(NETCoreSdkRuntimeIdentifier)\PhotinoNETUtils.CodeGen</SettingsCodeGenPath>
-    <SettingsCodeGenPath Condition="$([MSBuild]::IsOSPlatform('Windows'))">$(SettingsCodeGenPath).exe</SettingsCodeGenPath>
+    <SettingsCodeGenPath>$(PkgPhotino_NET_Utils)/tools/net11.0/any/PhotinoNETUtils.CodeGen.dll</SettingsCodeGenPath>
 </PropertyGroup>
 
 <!-- The keys are not a build product; the file is read directly. -->
 <Target Name="GenerateLocalizationKeys" BeforeTargets="BeforeBuild"
         Condition="Exists('$(SettingsCodeGenPath)')"
-        Inputs="$(MSBuildProjectDirectory)\Resources\i18n\en.jsonc;$(SettingsCodeGenPath)"
-        Outputs="$(MSBuildProjectDirectory)\UserInterface\src\api\i18n.generated.ts">
-    <Exec Command="&quot;$(SettingsCodeGenPath)&quot; --i18n &quot;$(MSBuildProjectDirectory)\Resources\i18n\en.jsonc&quot; --i18n-out &quot;$(MSBuildProjectDirectory)\UserInterface\src\api\i18n.generated.ts&quot;"/>
+        Inputs="$(MSBuildProjectDirectory)/Resources/i18n/en.jsonc;$(SettingsCodeGenPath)"
+        Outputs="$(MSBuildProjectDirectory)/UserInterface/src/api/i18n.generated.ts">
+    <Exec Command="dotnet &quot;$(SettingsCodeGenPath)&quot; --i18n &quot;$(MSBuildProjectDirectory)/Resources/i18n/en.jsonc&quot; --i18n-out &quot;$(MSBuildProjectDirectory)/UserInterface/src/api/i18n.generated.ts&quot;"/>
 </Target>
 
 <!-- The settings come from the compiled model, so the interface cannot disagree with the app. -->
 <Target Name="GenerateSettingsTypes" AfterTargets="CoreCompile"
         Condition="Exists('$(SettingsCodeGenPath)')"
         Inputs="@(IntermediateAssembly);$(SettingsCodeGenPath)"
-        Outputs="$(MSBuildProjectDirectory)\UserInterface\src\api\settings.generated.ts;$(MSBuildProjectDirectory)\UserInterface\src\api\settings.schema.json">
-    <Exec Command="&quot;$(SettingsCodeGenPath)&quot; --assembly &quot;@(IntermediateAssembly)&quot; --out &quot;$(MSBuildProjectDirectory)\UserInterface\src\api\settings.generated.ts&quot; --schema &quot;$(MSBuildProjectDirectory)\UserInterface\src\api\settings.schema.json&quot;"/>
+        Outputs="$(MSBuildProjectDirectory)/UserInterface/src/api/settings.generated.ts;$(MSBuildProjectDirectory)/UserInterface/src/api/settings.schema.json">
+    <Exec Command="dotnet &quot;$(SettingsCodeGenPath)&quot; --assembly &quot;@(IntermediateAssembly)&quot; --out &quot;$(MSBuildProjectDirectory)/UserInterface/src/api/settings.generated.ts&quot; --schema &quot;$(MSBuildProjectDirectory)/UserInterface/src/api/settings.schema.json&quot;"/>
 </Target>
 ```
 
 The `Inputs`/`Outputs` keep the targets from running again when nothing changed; a build that only
-touches the translation file still refreshes the key union.
+touches the translation file still refreshes the key union. The front-end `prebuild` script runs
+the same DLL for `i18n.generated.ts` when the interface is built outside MSBuild; it resolves the
+package from the NuGet cache and needs `dotnet restore` to have run first.
 
 ### Localization
 
@@ -1058,6 +1048,24 @@ const locale = useLocale();   // "ja", for locale-aware formatting
 
 `UserInterface/README.md` documents the same surface for the app author.
 
+### Shared front-end scripts
+
+The npm package ships `scripts/` for the build steps every front-end repeats:
+
+- `generate-code.mjs` — resolves `Photino.NET.Utils` from the NuGet package cache (using
+  `NUGET_PACKAGES`, `obj/project.assets.json`, `dotnet nuget locals global-packages` and
+  `~/.nuget/packages`) and runs `PhotinoNETUtils.CodeGen.dll` with `dotnet` to generate
+  `src/api/i18n.generated.ts`.
+- `generate-attributions.mjs` — resolves NuGet packages through the same cache logic (including
+  ranged `PackageReference` versions from `obj/project.assets.json`), npm packages, `Cargo.lock`
+  crates and `attributions.config.json` extras/overrides, then writes `src/data/attributions.ts`.
+- `copy-build.mjs` — replaces `../Resources/wwwroot` with the Vite `build/` output.
+- `nuget.mjs` — shared NuGet cache and restored-version resolver used by the scripts.
+
+All three entry scripts run from the app's `UserInterface` directory; `dotnet restore` (or a
+successful build) must have populated the package cache first. `UserInterface/README.md` shows the
+`package.json` script wiring.
+
 ### Front-end window chrome
 
 An app that hides its native title bar draws one instead:
@@ -1129,12 +1137,12 @@ take the handle instead of looking the window up by its title.
   files are listed in `extra_version_files` and updated with `sync-version` (append `|<key>` to
   limit the replacement, e.g. `UserInterface/package.json|version`).
 - The build job produces:
-    - `PhotinoNETUtils.<version>.nupkg` (NuGet package)
-    - `photino-net-utils-bridge-<version>.tgz` (npm package)
-    - `PhotinoNETUtils.dll` (the raw DLL for consumers using `libs/`)
-- The packages are attached to the GitHub Release. Setting `NUGET_API_KEY` / `NPM_TOKEN`
-  repository secrets additionally publishes to nuget.org / npmjs.org; without them the publish
-  steps are skipped. Pre-releases use the npm `next` tag.
+    - the `Photino.NET.Utils` `.nupkg` — containing `lib/net11.0/PhotinoNETUtils.dll`,
+      `analyzers/dotnet/cs/PhotinoNETUtils.Generators.dll` and
+      `tools/net11.0/any/PhotinoNETUtils.CodeGen.dll` with its `.deps.json` and `.runtimeconfig.json`
+    - `photino-net-utils-bridge-<version>.tgz` — the npm package with the bridge and shared scripts
+- The packages are attached to the GitHub Release; the release workflow publishes them to GitHub
+  Packages. Pre-releases use the npm `next` tag.
 - The packaging steps live in the shared
   `csharp_npm_release.yml` workflow in
   [Release-Workflows](https://github.com/T2PeNBiX99wcoxKv3A4g/Release-Workflows). The C# and npm
@@ -1144,15 +1152,16 @@ take the handle instead of looking the window up by its title.
 
 ```bash
 dotnet build -c Release
+dotnet pack PhotinoNETUtils/PhotinoNETUtils.csproj -c Release   # Photino.NET.Utils nupkg
 ```
 
-Output: `PhotinoNETUtils/bin/Release/net11.0/PhotinoNETUtils.dll`.
+The package output is under `PhotinoNETUtils/bin/Release/`; it carries the library, the analyzers
+and the framework-dependent CodeGen DLL described under [Consuming](#consuming).
 
-The npm packages are built with `npm run pack`:
+The npm package is built with `npm run pack`:
 
 ```bash
 cd UserInterface && npm run pack   # photino-net-utils-bridge-<version>.tgz
-cd ../Site && npm run pack         # photino-net-utils-site-<version>.tgz
 ```
 
 The bridge package is publish-ready:
@@ -1161,13 +1170,3 @@ The bridge package is publish-ready:
 cd UserInterface
 npm publish
 ```
-
-The TypeScript settings CLI is published per platform, because native AOT cannot cross-compile:
-
-```bash
-dotnet publish PhotinoNETUtils.CodeGen -c Release -r win-x64   -o out/win-x64
-dotnet publish PhotinoNETUtils.CodeGen -c Release -r linux-x64 -o out/linux-x64
-```
-
-`build-and-copy` does all of that (DLL, both tarballs, both CodeGen binaries) and copies the result
-into the configured consumers, so it is the normal way to refresh them.

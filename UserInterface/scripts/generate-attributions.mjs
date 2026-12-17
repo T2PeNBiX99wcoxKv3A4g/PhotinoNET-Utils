@@ -19,13 +19,13 @@ import {existsSync} from "node:fs";
 import {mkdir, readFile, readdir, stat, unlink, writeFile} from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import {packageDirectory, restoredVersions} from "./nuget.mjs";
 
 const uiRoot = process.cwd();
 const appRoot = path.resolve(uiRoot, "..");
 const configPath = path.join(uiRoot, "attributions.config.json");
 const licenseCache = path.join(uiRoot, "scripts", "licenses");
 const dataDirectory = path.join(uiRoot, "src", "data");
-const nugetRoot = path.join(os.homedir(), ".nuget", "packages");
 
 const isLicenseName = (name) => /^(licen[cs]e|copying|ofl|unlicense)([-._]|$)/i.test(name);
 const isNoticeName = (name) => /^(authors|copyright|notice)([-._]|$)/i.test(name);
@@ -121,6 +121,7 @@ async function spdxText(id) {
 /** The canonical texts of every id in an SPDX expression such as "MIT OR Apache-2.0". */
 async function expressionTexts(expression) {
     const ids = expression
+        .replace(/\//g, " OR ")
         .split(/\s+(?:OR|AND|WITH)\s+/i)
         .map((part) => part.replace(/[()]/g, "").trim())
         .filter(Boolean);
@@ -199,13 +200,26 @@ async function nugetEntries(projectPath, overrides) {
     }
 
     const project = await readFile(projectPath, "utf8");
+    const resolvedVersions = restoredVersions(appRoot);
     const entries = [];
 
-    for (const match of project.matchAll(/<PackageReference\s+Include="([^"]+)"\s+Version="([^"]+)"/g)) {
-        const [, id, version] = match;
-        const directory = path.join(nugetRoot, id.toLowerCase(), version);
-        const nuspec = (await readdir(directory).catch(() => [])).find((name) => name.endsWith(".nuspec"));
-        if (!nuspec) {
+    for (const match of project.matchAll(/<PackageReference\b[^>]*>/gi)) {
+        const tag = match[0];
+        const id = tag.match(/\bInclude="([^"]+)"/i)?.[1];
+        if (!id) continue;
+
+        const declared = tag.match(/\bVersion="([^"]+)"/i)?.[1] ?? "";
+        const version = resolvedVersions.get(id.toLowerCase()) ?? declared;
+        if (!version) {
+            console.warn(`no version for ${id}, skipped`);
+            continue;
+        }
+
+        const directory = packageDirectory(appRoot, id, version);
+        const nuspec = directory
+            ? (await readdir(directory).catch(() => [])).find((name) => name.endsWith(".nuspec"))
+            : null;
+        if (!directory || !nuspec) {
             console.warn(`no cached package for ${id} ${version}, skipped`);
             continue;
         }

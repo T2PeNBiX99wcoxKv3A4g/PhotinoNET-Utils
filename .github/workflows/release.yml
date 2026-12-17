@@ -10,7 +10,6 @@ on:
       - "README.md"
       - ".gitignore"
       - "LICENSE*"
-      - "build-and-copy.config.json"
       # Workflow changes are not a library release.
       - ".github/**"
 
