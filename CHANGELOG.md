@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.55.3](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/compare/v0.55.2..v0.55.3) - 2026-12-17
+
+### 🐛 Bug Fixes
+
+- *(build)* Resolve shared scripts from NuGet packages - ([5700c78](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/5700c78819bcdd2881d74ad65823e3bba549df2c))
+- *(ui)* Resolve CodeGen from the Photino.NET.Utils package - ([0b92c60](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/0b92c60cfde11f070093ba66a2273f0226b6b135))
+
+### Action
+
+- Update version and update `CHANGELOG.md` - ([6542bcd](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/6542bcd79a3a498d2848d24ea6686721c3942cf4))
+
+
 ## [0.55.2](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/compare/v0.55.1..v0.55.2) - 2026-12-16
 
 ### ⚙️ Miscellaneous Tasks
