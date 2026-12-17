@@ -118,7 +118,8 @@ All three are run from the app's `UserInterface` directory and resolve their pat
 
 - **copy-build.mjs** replaces `../Resources/wwwroot` with the Vite `build` output.
 - **generate-code.mjs** regenerates `src/api/i18n.generated.ts` from the translation catalogue in
-  `../Resources/i18n/en.jsonc` with the CodeGen binary under `../Libs/CodeGen/<rid>`.
+  `../Resources/i18n/en.jsonc` with the CodeGen DLL from the Photino.NET.Utils NuGet package (or a
+  legacy `../Libs/CodeGen/<rid>` copy when present).
 - **generate-attributions.mjs** writes `src/data/attributions.ts` with every project the app ships:
   npm packages from `node_modules`, NuGet packages from the `PackageReference` entries and their
   nuspec, Rust crates from every `Cargo.lock`, and whatever `attributions.config.json` adds.
