@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.55.4](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/compare/v0.55.3..v0.55.4) - 2026-12-18
+
+### ⚡ Performance
+
+- Streamline bridge serialization and event delivery - ([cd4ca65](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/cd4ca65de0f4039de983818c61092bc88a16fab3))
+
+### Action
+
+- Update version and update `CHANGELOG.md` - ([12f8d02](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/12f8d0263c2eab325852718cd8652eed82fd1438))
+
+
 ## [0.55.3](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/compare/v0.55.2..v0.55.3) - 2026-12-17
 
 ### 🐛 Bug Fixes
