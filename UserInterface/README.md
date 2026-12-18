@@ -23,7 +23,13 @@ const info = await Native.request<{version: string}>("app.info");
 const off = Native.on((message) => {
     if (message.type === "app.navigate") console.log(message.data);
 });
+
+// Or subscribe to one type only; the handler still receives the full message.
+const offNavigate = Native.on("app.navigate", (message) => console.log(message.data));
 ```
+
+`Native.on(handler)` and `Native.on("*", handler)` receive every message; `Native.on(type, handler)`
+receives only that type.
 
 `Native.available` is false in a plain browser, so UI code can fall back to browser behaviour
 during `npm run dev` without the desktop host.

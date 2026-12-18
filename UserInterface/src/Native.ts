@@ -43,12 +43,12 @@ export const schemeOrigin = typeof location !== "undefined" && isAppScheme(locat
 
 const RPC_PATH = "/rpc/";
 
-const handlers = new Set<NativeMessageHandler>();
+const wildcardHandlers = new Set<NativeMessageHandler>();
+const typeHandlers = new Map<string, Set<NativeMessageHandler>>();
 const pendingRequests = new Map<string, PendingRequest>();
 
 let initialized = false;
 let requestSequence = 0;
-let heartbeatTimer: ReturnType<typeof setInterval> | undefined;
 
 function hasBridge(): boolean {
     return typeof window !== "undefined" && typeof window.external?.sendMessage === "function";
@@ -72,6 +72,18 @@ function ensureInitialized(): void {
     }
 
     window.external.receiveMessage((rawMessage) => handleIncoming(rawMessage));
+}
+
+function dispatch(handlers: Set<NativeMessageHandler> | undefined, message: NativeMessage): void {
+    if (!handlers) return;
+
+    for (const handler of handlers) {
+        try {
+            handler(message);
+        } catch (error) {
+            writeLog("error", "Message handler threw", {error}, "native");
+        }
+    }
 }
 
 function handleIncoming(rawMessage: string): void {
@@ -98,28 +110,43 @@ function handleIncoming(rawMessage: string): void {
     }
 
     // Always forward the raw message to any subscribed listeners (events have no id).
-    handlers.forEach((handler) => {
-        try {
-            handler(message);
-        } catch (error) {
-            writeLog("error", "Message handler threw", {error}, "native");
-        }
-    });
+    if (typeof message.type === "string") dispatch(typeHandlers.get(message.type), message);
+    dispatch(wildcardHandlers, message);
 }
 
-function startHeartbeat(): void {
-    if (heartbeatTimer !== undefined) return;
-
-    const beat = () => {
-        if (!hasBridge()) return;
-
-        const root = document.getElementById("root");
-        const blank = root !== null && root.childElementCount === 0;
-        window.external.sendMessage(JSON.stringify({type: "webview.heartbeat", payload: {blank}}));
+function addHandler(set: Set<NativeMessageHandler>, handler: NativeMessageHandler): () => void {
+    set.add(handler);
+    return () => {
+        set.delete(handler);
     };
+}
 
-    beat();
-    heartbeatTimer = setInterval(beat, 5_000);
+function on(handler: NativeMessageHandler): () => void;
+function on(type: string, handler: NativeMessageHandler): () => void;
+function on(typeOrHandler: string | NativeMessageHandler, handler?: NativeMessageHandler): () => void {
+    ensureInitialized();
+
+    if (typeof typeOrHandler === "function") return addHandler(wildcardHandlers, typeOrHandler);
+
+    if (typeOrHandler === "*") {
+        if (!handler) return () => undefined;
+        return addHandler(wildcardHandlers, handler);
+    }
+
+    if (!handler) return () => undefined;
+
+    let set = typeHandlers.get(typeOrHandler);
+    if (!set) {
+        set = new Set<NativeMessageHandler>();
+        typeHandlers.set(typeOrHandler, set);
+    }
+
+    set.add(handler);
+
+    return () => {
+        if (!set.delete(handler)) return;
+        if (set.size === 0 && typeHandlers.get(typeOrHandler) === set) typeHandlers.delete(typeOrHandler);
+    };
 }
 
 export const Native = {
@@ -139,7 +166,6 @@ export const Native = {
                 keepalive: true,
             }).catch((error) => writeLog("debug", "Dropped message", {type: message.type, error}, "native"));
 
-            if (message.type === "app.ready") startHeartbeat();
             return;
         }
 
@@ -150,7 +176,6 @@ export const Native = {
 
         ensureInitialized();
         window.external.sendMessage(JSON.stringify(message));
-        if (message.type === "app.ready") startHeartbeat();
     },
 
     /** Sends a message and resolves with the C# reply's `data` field. */
@@ -205,10 +230,10 @@ export const Native = {
         });
     },
 
-    /** Subscribes to every message from C# (replies and unsolicited events). Returns an unsubscribe fn. */
-    on(handler: NativeMessageHandler): () => void {
-        ensureInitialized();
-        handlers.add(handler);
-        return () => handlers.delete(handler);
-    },
+    /**
+     * Subscribes to every message from C# (replies and unsolicited events) with one argument, or
+     * only messages of `type` with `on(type, handler)`; `type` may be `"*"` for every message.
+     * Returns an unsubscribe fn.
+     */
+    on,
 };

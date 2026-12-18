@@ -12,12 +12,19 @@ export interface AppInfo {
     debug: boolean;
 }
 
-/** Reads the version, the host platform and where logs live. */
-export async function getAppInfo(): Promise<AppInfo> {
-    if (!Native.available)
-        return {version: "dev", platform: "web", logDirectory: "", rounded: false, debug: false};
+const devInfo: AppInfo = {version: "dev", platform: "web", logDirectory: "", rounded: false, debug: false};
+let appInfoRequest: Promise<AppInfo> | null = null;
 
-    return await Native.request<AppInfo>("app.info");
+/** Reads the version, the host platform and where logs live. Asked once and shared for the page. */
+export function getAppInfo(): Promise<AppInfo> {
+    if (!Native.available) return Promise.resolve(devInfo);
+
+    appInfoRequest ??= Native.request<AppInfo>("app.info").catch((error: unknown) => {
+        appInfoRequest = null;
+        throw error;
+    });
+
+    return appInfoRequest;
 }
 
 /** Body of `app.tray`: whether the host has a notification-area tray icon right now. */
@@ -147,15 +154,11 @@ export async function installUpdate(): Promise<UpdateAck> {
 }
 
 export function onUpdateProgress(handler: (progress: UpdateProgress) => void): () => void {
-    return Native.on((message) => {
-        if (message.type === "update.progress") handler(message.data as UpdateProgress);
-    });
+    return Native.on("update.progress", (message) => handler(message.data as UpdateProgress));
 }
 
 export function onUpdateChangelog(handler: (changelog: UpdateChangelog) => void): () => void {
-    return Native.on((message) => {
-        if (message.type === "update.changelog") handler(message.data as UpdateChangelog);
-    });
+    return Native.on("update.changelog", (message) => handler(message.data as UpdateChangelog));
 }
 
 async function requireAck(type: string, payload?: unknown, timeout = 30_000): Promise<void> {

@@ -1,4 +1,4 @@
-import React, {createContext, useContext, useEffect, useState} from "react";
+import React, {createContext, useContext, useEffect, useRef, useState} from "react";
 import {Native} from "./Native";
 
 /** The string table the backend returned for one locale, plus every locale it knows. */
@@ -76,21 +76,59 @@ export function useLocale(): string {
     return useContext(LocaleContext);
 }
 
-/** Loads the string table from the backend and reloads it whenever the settings change. */
-export const LocalizationProvider: React.FC<{ children: React.ReactNode }> = ({children}) => {
+function sameStrings(left: Record<string, string>, right: Record<string, string>): boolean {
+    const keys = Object.keys(left);
+
+    if (keys.length !== Object.keys(right).length) return false;
+
+    for (const key of keys)
+        if (!Object.prototype.hasOwnProperty.call(right, key) || left[key] !== right[key]) return false;
+
+    return true;
+}
+
+/** Reads the app's language setting from a `settings.changed` payload when it has a known name. */
+function settingsLanguage(data: unknown): string | undefined {
+    if (typeof data !== "object" || data === null) return undefined;
+
+    const record = data as Record<string, unknown>;
+
+    for (const key of Object.keys(record)) {
+        const name = key.toLowerCase();
+        if ((name === "language" || name === "locale" || name === "lang" || name === "uilanguage") &&
+            typeof record[key] === "string")
+            return record[key];
+    }
+
+    return undefined;
+}
+
+/** Loads the string table from the backend and reloads it when the language setting changes. */
+export const LocalizationProvider: React.FC<{children: React.ReactNode}> = ({children}) => {
     const [translate, setTranslate] = useState<Translate>(() => createTranslator({}));
     const [locale, setLocale] = useState("en");
+    const stringsRef = useRef<Record<string, string>>({});
+    const languageRef = useRef<string | undefined>(undefined);
 
     useEffect(() => {
         let cancelled = false;
+        let latest = 0;
 
         const load = async () => {
+            const request = ++latest;
+
             try {
                 const payload = await loadStrings();
-                if (cancelled) return;
+                if (cancelled || request !== latest) return;
 
-                setTranslate(() => createTranslator(payload.strings));
+                if (!sameStrings(stringsRef.current, payload.strings)) {
+                    stringsRef.current = payload.strings;
+                    const next = createTranslator(payload.strings);
+                    setTranslate(() => next);
+                }
+
                 setLocale(payload.locale);
+                languageRef.current ??= payload.locale;
             } catch {
                 // Keep the key-fallback translator.
             }
@@ -98,8 +136,16 @@ export const LocalizationProvider: React.FC<{ children: React.ReactNode }> = ({c
 
         void load();
 
-        const unsubscribe = Native.on((message) => {
-            if (message.type === "settings.changed") void load();
+        const unsubscribe = Native.on("settings.changed", (message) => {
+            const language = settingsLanguage(message.data);
+
+            // An app whose settings payload has no language-like field still reloads, as before.
+            if (language !== undefined) {
+                if (language === languageRef.current) return;
+                languageRef.current = language;
+            }
+
+            void load();
         });
 
         return () => {

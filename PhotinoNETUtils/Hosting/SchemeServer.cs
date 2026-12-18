@@ -1,5 +1,9 @@
+using System.Buffers;
+using System.Collections.Concurrent;
+using System.Globalization;
 using System.Net.Sockets;
 using System.Reflection;
+using System.Security.Cryptography;
 using System.Text;
 using JetBrains.Annotations;
 using Microsoft.AspNetCore.StaticFiles;
@@ -33,6 +37,7 @@ public sealed class SchemeServer
 
     private readonly IFileProvider _files;
     private readonly FileExtensionContentTypeProvider _contentTypes = new();
+    private readonly ConcurrentDictionary<string, (long Length, long Ticks, string ETag)> _etags = new(StringComparer.Ordinal);
     private PhotinoWindow? _window;
     private HttpClient? _data;
 
@@ -134,7 +139,7 @@ public sealed class SchemeServer
             if (_data is not null && path.StartsWith("/data/", StringComparison.Ordinal))
                 return Forward(requestId, method, uri, requestHeaders, body);
 
-            return File(path);
+            return File(path, method, requestHeaders);
         }
         catch (Exception ex)
         {
@@ -183,14 +188,17 @@ public sealed class SchemeServer
     {
         var target = uri.PathAndQuery["/data/".Length..];
 
+        // The request memory belongs to the caller; keep a private copy for the deferred send.
+        var payload = body.ToArray();
+
         _ = Task.Run(async () =>
         {
             try
             {
                 using var request = new HttpRequestMessage(new HttpMethod(method), target);
 
-                if (!body.IsEmpty)
-                    request.Content = new ByteArrayContent(body.ToArray());
+                if (payload.Length > 0)
+                    request.Content = new ReadOnlyMemoryContent(payload);
 
                 foreach (var line in (requestHeaders ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries))
                 {
@@ -226,13 +234,13 @@ public sealed class SchemeServer
                     headers.Append(header.Key).Append(": ").AppendJoin(", ", header.Value).Append("\r\n");
 
                 var status = (int)response.StatusCode;
-                var (bytes, spool) = await ReadBodyAsync(response.Content);
+                var (memory, spool) = await ReadBodyAsync(response.Content);
 
                 Reply(requestId, new PhotinoResourceResponse
                 {
                     StatusCode = status,
                     Headers = headers.ToString(),
-                    Body = bytes is null ? null : new MemoryStream(bytes),
+                    Body = memory,
                     FilePath = spool
                 });
             }
@@ -247,7 +255,7 @@ public sealed class SchemeServer
     }
 
     /// <summary>One file from the embedded copy or the folder that overrides it.</summary>
-    private PhotinoResourceResponse? File(string path)
+    private PhotinoResourceResponse? File(string path, string method, string requestHeaders)
     {
         var relative = path.TrimStart('/');
 
@@ -280,14 +288,45 @@ public sealed class SchemeServer
             ? "public, max-age=31536000, immutable"
             : "no-cache";
 
-        var headers = $"Content-Type: {contentType}\r\nCache-Control: {cache}";
+        var physical = file.PhysicalPath;
+        var lastModified = file.LastModified;
+        var etag = physical is { Length: > 0 }
+            ? $"\"{file.Length:x}-{lastModified.UtcTicks:x}\""
+            : EmbeddedETag(relative, file);
+
+        var validators = new StringBuilder()
+            .Append("Cache-Control: ").Append(cache)
+            .Append("\r\nETag: ").Append(etag);
+
+        if (lastModified > DateTimeOffset.UnixEpoch)
+            validators.Append("\r\nLast-Modified: ")
+                .Append(lastModified.ToUniversalTime().ToString("R", CultureInfo.InvariantCulture));
+
+        if (IsNotModified(method, requestHeaders, etag, lastModified))
+            return new PhotinoResourceResponse
+            {
+                StatusCode = 304,
+                Headers = validators.ToString()
+            };
+
+        var headers = new StringBuilder()
+            .Append("Content-Type: ").Append(contentType)
+            .Append("\r\n").Append(validators)
+            .Append("\r\nContent-Length: ").Append(file.Length)
+            .ToString();
+
+        if (method.Equals("HEAD", StringComparison.OrdinalIgnoreCase))
+            return new PhotinoResourceResponse
+            {
+                Headers = headers
+            };
 
         // A file on disk is streamed by the native layer; one that only exists inside the assembly
         // has to be read here.
-        if (file.PhysicalPath is { Length: > 0 } physical)
+        if (physical is { Length: > 0 })
             return new PhotinoResourceResponse
             {
-                Headers = $"{headers}\r\nContent-Length: {file.Length}",
+                Headers = headers,
                 FilePath = physical
             };
 
@@ -302,16 +341,88 @@ public sealed class SchemeServer
 
             return new PhotinoResourceResponse
             {
-                Headers = $"{headers}\r\nContent-Length: {file.Length}",
+                Headers = headers,
                 FilePath = spool
             };
         }
 
         return new PhotinoResourceResponse
         {
-            Headers = $"{headers}\r\nContent-Length: {file.Length}",
+            Headers = headers,
             Body = file.CreateReadStream()
         };
+    }
+
+    /// <summary>
+    ///     Embedded files have no stable timestamp of their own, so their ETag is a cached content
+    ///     hash: a rebuild changes it even when the file's length stays the same.
+    /// </summary>
+    private string EmbeddedETag(string relative, IFileInfo file)
+    {
+        var ticks = file.LastModified.UtcTicks;
+
+        if (_etags.TryGetValue(relative, out var cached) && cached.Length == file.Length && cached.Ticks == ticks)
+            return cached.ETag;
+
+        using var stream = file.CreateReadStream();
+        var hash = Convert.ToHexString(SHA256.HashData(stream))[..16].ToLowerInvariant();
+        var etag = $"\"{hash}-{file.Length:x}\"";
+        _etags[relative] = (file.Length, ticks, etag);
+        return etag;
+    }
+
+    private static bool IsNotModified(string method, string requestHeaders, string etag, DateTimeOffset lastModified)
+    {
+        if (!method.Equals("GET", StringComparison.OrdinalIgnoreCase) &&
+            !method.Equals("HEAD", StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        var ifNoneMatch = Header(requestHeaders, "If-None-Match");
+
+        if (!string.IsNullOrWhiteSpace(ifNoneMatch))
+        {
+            if (ifNoneMatch.Trim() == "*")
+                return true;
+
+            foreach (var token in ifNoneMatch.Split(','))
+                if (WeakEquals(token.Trim(), etag))
+                    return true;
+
+            return false;
+        }
+
+        if (lastModified <= DateTimeOffset.UnixEpoch)
+            return false;
+
+        var ifModifiedSince = Header(requestHeaders, "If-Modified-Since");
+
+        return DateTimeOffset.TryParse(ifModifiedSince, CultureInfo.InvariantCulture,
+                   DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var since) &&
+               lastModified.ToUnixTimeSeconds() <= since.ToUnixTimeSeconds();
+    }
+
+    private static bool WeakEquals(string left, string right)
+    {
+        if (left.StartsWith("W/", StringComparison.OrdinalIgnoreCase))
+            left = left[2..];
+
+        if (right.StartsWith("W/", StringComparison.OrdinalIgnoreCase))
+            right = right[2..];
+
+        return string.Equals(left, right, StringComparison.Ordinal);
+    }
+
+    private static string Header(string? requestHeaders, string name)
+    {
+        foreach (var line in (requestHeaders ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var colon = line.IndexOf(':');
+
+            if (colon > 0 && line[..colon].Trim().Equals(name, StringComparison.OrdinalIgnoreCase))
+                return line[(colon + 1)..].Trim();
+        }
+
+        return "";
     }
 
     /// <summary>
@@ -319,7 +430,7 @@ public sealed class SchemeServer
     ///     once it grows past the threshold. The length is checked first when the server sent one, so
     ///     a known-large body is never read into memory at all.
     /// </summary>
-    private static async Task<(byte[]? Bytes, string? Spool)> ReadBodyAsync(HttpContent content)
+    private static async Task<(MemoryStream? Body, string? Spool)> ReadBodyAsync(HttpContent content)
     {
         if (content.Headers.ContentLength is { } length && length > SpoolThreshold)
         {
@@ -332,38 +443,52 @@ public sealed class SchemeServer
         }
 
         await using var stream = await content.ReadAsStreamAsync();
-        using var memory = new MemoryStream();
-        var buffer = new byte[81920];
+        var memory = new MemoryStream();
+        var buffer = ArrayPool<byte>.Shared.Rent(81920);
 
-        while (true)
+        try
         {
-            var read = await stream.ReadAsync(buffer);
-
-            if (read == 0)
-                break;
-
-            if (memory.Length + read > SpoolThreshold)
+            while (true)
             {
-                // Past the threshold: everything read so far, and the rest of the stream, goes to a
-                // file the native layer streams.
-                var spool = CreateSpool();
+                var read = await stream.ReadAsync(buffer);
 
-                await using var file = new FileStream(spool, FileMode.CreateNew, FileAccess.Write, FileShare.Read);
+                if (read == 0)
+                    break;
 
-                memory.Position = 0;
-                await memory.CopyToAsync(file);
-                await file.WriteAsync(buffer.AsMemory(0, read));
+                if (memory.Length + read > SpoolThreshold)
+                {
+                    // Past the threshold: everything read so far, and the rest of the stream, goes to a
+                    // file the native layer streams.
+                    var spool = CreateSpool();
 
-                while ((read = await stream.ReadAsync(buffer)) > 0)
+                    await using var file = new FileStream(spool, FileMode.CreateNew, FileAccess.Write, FileShare.Read);
+
+                    memory.Position = 0;
+                    await memory.CopyToAsync(file);
                     await file.WriteAsync(buffer.AsMemory(0, read));
 
-                return (null, spool);
+                    while ((read = await stream.ReadAsync(buffer)) > 0)
+                        await file.WriteAsync(buffer.AsMemory(0, read));
+
+                    memory.Dispose();
+                    return (null, spool);
+                }
+
+                await memory.WriteAsync(buffer.AsMemory(0, read));
             }
 
-            await memory.WriteAsync(buffer.AsMemory(0, read));
+            memory.Position = 0;
+            return (memory, null);
         }
-
-        return (memory.ToArray(), null);
+        catch
+        {
+            memory.Dispose();
+            throw;
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+        }
     }
 
     /// <summary>Sends an answer for a request that was left open, and never throws into the pool.</summary>

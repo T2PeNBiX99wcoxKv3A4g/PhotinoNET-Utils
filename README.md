@@ -171,7 +171,8 @@ A call to `/rpc/<type>` and a forward to `/data/…` run on a worker thread and 
 `PhotinoWindow.ReplyResource`, so a slow handler never holds the thread the page asked on. A file on
 disk is returned as a path and streamed by the native layer, a data response larger than 4 MB is
 spooled to a temporary file first, and spool files older than an hour are swept when the directory
-is next used.
+is next used. Static files carry an `ETag` and `Last-Modified` and answer matching conditional
+requests with `304 Not Modified`; fingerprinted files under `assets/` stay immutable.
 
 ### Debug transport
 
@@ -292,9 +293,9 @@ window.Load(appUrl);
 ```
 
 The default waits 20 seconds for the first render. Once the page has reported ready it is left alone:
-a missing heartbeat or an empty `#root` never navigates away from a page the user is working in, so
-use the tray's Reload entry for that. A reload re-navigates the existing Photino window; it does not
-create another window or another WebView profile.
+a blank render never navigates away from a page the user is working in, so use the tray's Reload
+entry for that. A reload re-navigates the existing Photino window; it does not create another window
+or another WebView profile.
 
 ### Shortcuts
 
@@ -1022,7 +1023,7 @@ that match the backend:
 
 | export | what it is |
 | --- | --- |
-| `Native` | `request`, `send`, `on`, and `available` (false in a plain browser) |
+| `Native` | `request`, `send`, `on` (wildcard or per-type), and `available` (false in a plain browser) |
 | `Log` | front-end lines into the host's Serilog pipeline, `console` without one |
 | `DataClient` | the binary data plane: blocks, bytes and image URLs |
 | `LocalizationProvider`, `useTranslation`, `useLocale`, `loadStrings`, `createTranslator` | React localization over `PhotinoNetUtils.Localization` |
@@ -1033,9 +1034,11 @@ that match the backend:
 | `Markdown` | a sanitized Markdown body, for a release note |
 | `useWindowControls`, `useWindowDrag`, `useWindowCorners`, `ResizeHandles` | the web-drawn title bar and edges |
 
-The localization provider asks the backend for `i18n.get` on mount, reloads on `settings.changed`,
-and keeps `<html lang>` in sync. The package has `react >= 18` as a peer dependency; `Markdown`
-brings `marked` and `dompurify`, which is why the bundle only pays for it when it is imported.
+The localization provider asks the backend for `i18n.get` on mount, reloads when `settings.changed`
+carries a different language setting, and keeps `<html lang>` in sync without rebuilding the
+translator when the strings are unchanged. `getAppInfo` and `useWindowCorners` share one cached
+`app.info` request. The package has `react >= 18` as a peer dependency; `Markdown` brings `marked`
+and `dompurify`, which is why the bundle only pays for it when it is imported.
 
 ```tsx
 <LocalizationProvider>

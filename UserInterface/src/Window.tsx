@@ -1,6 +1,7 @@
 import type {CSSProperties} from "react";
 import {useEffect, useState} from "react";
 import {Native} from "./Native";
+import {getAppInfo} from "./System";
 
 /**
  * The window buttons a host that draws its own title bar needs: the state to render them with and
@@ -23,9 +24,7 @@ export function useWindowControls(): WindowControls {
     useEffect(() => {
         if (!Native.available) return;
 
-        return Native.on((message) => {
-            if (message.type !== "window.state") return;
-
+        return Native.on("window.state", (message) => {
             const data = message.data as { maximized?: unknown };
             if (typeof data?.maximized === "boolean") setMaximized(data.maximized);
         });
@@ -65,7 +64,7 @@ export function useWindowCorners(): boolean {
         if (!Native.available) return;
 
         let cancelled = false;
-        void Native.request<{ rounded?: boolean }>("app.info")
+        void getAppInfo()
             .then((info) => {
                 if (!cancelled) setRounded(info.rounded === true);
             })

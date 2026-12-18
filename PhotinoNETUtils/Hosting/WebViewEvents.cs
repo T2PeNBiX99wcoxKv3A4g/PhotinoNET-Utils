@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization.Metadata;
 using JetBrains.Annotations;
 using Photino.NET;
 using PhotinoNetUtils.Extensions;
@@ -15,7 +16,9 @@ namespace PhotinoNetUtils.Hosting;
 ///     <para>
 ///         Photino aborts if it is asked to send a message while the web view is still loading, so an
 ///         event raised before the page reports <c>app.ready</c> waits here. Only the newest event of
-///         each type is kept: a stale instance list is useless once a newer one exists.
+///         each type is kept: a stale instance list is useless once a newer one exists. Waiting
+///         events keep their payload, not their JSON, so nothing is serialized until the page can
+///         receive it.
 ///     </para>
 ///     <para>
 ///         <see cref="Attach" /> must be called once the native window exists and before the page is
@@ -27,11 +30,16 @@ namespace PhotinoNetUtils.Hosting;
 [PublicAPI]
 public static class WebViewEvents
 {
+    private const string FailedToPush = "Failed to push events to the interface";
+
     private static readonly Lock Gate = new();
-    private static readonly Dictionary<string, string> Pending = new(StringComparer.Ordinal);
+    private static readonly Dictionary<string, PendingEvent> Pending = new(StringComparer.Ordinal);
+    private static readonly Queue<Message> Outbox = new();
+    private static readonly Task<NativeResponse?> NoResponse = Task.FromResult<NativeResponse?>(null);
 
     private static PhotinoWindow? _window;
     private static bool _ready;
+    private static bool _flushScheduled;
 
     static WebViewEvents() => NativeBridge.MessageReceived += HandleMessageAsync;
 
@@ -45,6 +53,8 @@ public static class WebViewEvents
         {
             _window = window;
             _ready = false;
+            _flushScheduled = false;
+            Outbox.Clear();
         }
     }
 
@@ -55,7 +65,9 @@ public static class WebViewEvents
         {
             _window = null;
             _ready = false;
+            _flushScheduled = false;
             Pending.Clear();
+            Outbox.Clear();
         }
     }
 
@@ -71,22 +83,54 @@ public static class WebViewEvents
 
     /// <summary>
     ///     Pushes an event, or holds the newest one of its type until the page reports ready. Safe from
-    ///     any thread, including before the window exists.
+    ///     any thread, including before the window exists. Serialization is deferred while the page
+    ///     is not ready, and ready events are queued onto the UI thread in order.
     /// </summary>
     public static void Notify(string type, object? data = null)
     {
-        var message = Try.Run(() => NativeBridge.SerializeEvent(type, data)).GetOrNull();
-        if (message is null)
+        if (!NativeBridge.TryGetTypeInfo(data, out var typeInfo))
             return;
 
         lock (Gate)
+        {
             if (!_ready || _window is null)
             {
-                Pending[type] = message;
+                Pending[type] = new PendingEvent(type, data, typeInfo);
+                return;
+            }
+        }
+
+        var json = TrySerializeEvent(type, data, typeInfo);
+        if (json is null)
+            return;
+
+        PhotinoWindow? target;
+        bool flush;
+
+        lock (Gate)
+        {
+            if (!_ready || _window is null)
+            {
+                Pending[type] = new PendingEvent(type, data, typeInfo);
                 return;
             }
 
-        Send(message, type);
+            EnqueueCore(new Message(type, json), out target, out flush);
+        }
+
+        if (flush)
+            Schedule(target);
+    }
+
+    private static string? TrySerializeEvent(string type, object? data, JsonTypeInfo? typeInfo)
+    {
+        var result = Try.Run(() => NativeBridge.SerializeEvent(type, data, typeInfo));
+
+        if (result.TryGet(out var json))
+            return json;
+
+        Log.Warning(result.Exception, "Could not serialize event {Type}", type);
+        return null;
     }
 
     private static Task<NativeResponse?> HandleMessageAsync(NativeContext context)
@@ -123,31 +167,120 @@ public static class WebViewEvents
                 if (window is { } target)
                     target.Invoke(() => BeginResize(target, context));
             }),
-            _ => Task.FromResult<NativeResponse?>(null)
+            _ => NoResponse
         };
     }
 
     private static NativeResponse? MarkReady(PhotinoWindow? sender)
     {
-        // A picker window reports ready too; only the attached window's report means the events
-        // that were queued for it can be delivered.
-        if (sender is not null && _window is not null && !ReferenceEquals(sender, _window))
-            return null;
-
-        KeyValuePair<string, string>[] pending;
+        PhotinoWindow? window = null;
 
         lock (Gate)
         {
+            // A picker window reports ready too; only the attached window's report means the events
+            // that were queued for it can be delivered.
+            if (sender is not null && _window is not null && !ReferenceEquals(sender, _window))
+                return null;
+
+            // Serialize and queue the backlog before ready becomes visible, so a concurrent Notify
+            // can never overtake an older pending event.
+            if (Pending.Count > 0)
+            {
+                var pending = Pending.Values.ToArray();
+                Pending.Clear();
+                var messages = new List<Message>(pending.Length);
+
+                foreach (var item in pending)
+                    if (TrySerializeEvent(item.Type, item.Data, item.TypeInfo) is { } json)
+                        messages.Add(new(item.Type, json));
+
+                if (messages.Count > 0 && _window is not null)
+                {
+                    foreach (var message in messages)
+                        Outbox.Enqueue(message);
+
+                    if (!_flushScheduled)
+                    {
+                        _flushScheduled = true;
+                        window = _window;
+                    }
+                }
+            }
+
             _ready = true;
-            pending = [.. Pending];
-            Pending.Clear();
         }
 
-        foreach (var (type, message) in pending)
-            Send(message, type);
+        if (window is not null)
+            Schedule(window);
 
         Ready?.Invoke();
         return null;
+    }
+
+    private static void EnqueueCore(Message message, out PhotinoWindow? window, out bool flush)
+    {
+        Outbox.Enqueue(message);
+        flush = !_flushScheduled;
+        if (flush)
+            _flushScheduled = true;
+
+        window = _window;
+    }
+
+    private static void Schedule(PhotinoWindow? window)
+    {
+        if (window is null)
+        {
+            lock (Gate)
+            {
+                _flushScheduled = false;
+                Outbox.Clear();
+            }
+            return;
+        }
+
+        Try.Run(() => window.Invoke(() => Flush(window))).OnFailure(ex =>
+        {
+            int dropped;
+
+            lock (Gate)
+            {
+                _flushScheduled = false;
+                dropped = Outbox.Count;
+                Outbox.Clear();
+            }
+
+            Log.Warning(ex, FailedToPush + "; dropped {Count} queued event(s)", dropped);
+        });
+    }
+
+    private static void Flush(PhotinoWindow window)
+    {
+        while (true)
+        {
+            Message[] batch;
+
+            lock (Gate)
+            {
+                if (Outbox.Count == 0)
+                {
+                    _flushScheduled = false;
+                    return;
+                }
+
+                // The window was replaced or detached while this flush was queued; the new state
+                // clears or delivers its own queue.
+                if (!ReferenceEquals(_window, window))
+                    return;
+
+                batch = [.. Outbox];
+                Outbox.Clear();
+            }
+
+            foreach (var message in batch)
+                Try.Run(() => window.SendWebMessage(message.Json))
+                    .OnFailure(ex => Log.Warning(ex, FailedToPush + " ({Type})", message.Type));
+        }
     }
 
     private static void ToggleMaximize(PhotinoWindow window)
@@ -172,15 +305,10 @@ public static class WebViewEvents
     private static Task<NativeResponse?> Run(Action action)
     {
         Try.Run(action).OnFailure(ex => Log.Warning(ex, "Window command failed"));
-        return Task.FromResult<NativeResponse?>(null);
+        return NoResponse;
     }
 
-    private static void Send(string message, string type)
-    {
-        if (_window is not { } window)
-            return;
+    private readonly record struct PendingEvent(string Type, object? Data, JsonTypeInfo? TypeInfo);
 
-        Try.Run(() => window.Invoke(() => window.SendWebMessage(message)))
-            .OnFailure(ex => Log.Warning(ex, "Failed to push {Type} to the interface", type));
-    }
+    private readonly record struct Message(string Type, string Json);
 }
