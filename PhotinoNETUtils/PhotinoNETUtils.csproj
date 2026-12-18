@@ -60,7 +60,7 @@
          reads from that release; the default keeps a plain build working. The native runtime is not
          named here: the managed package already depends on the build that matches its ABI. -->
     <PropertyGroup>
-        <PhotinoManagedVersion Condition="'$(PhotinoManagedVersion)' == ''">4.4.12</PhotinoManagedVersion>
+        <PhotinoManagedVersion Condition="'$(PhotinoManagedVersion)' == ''">4.4.13</PhotinoManagedVersion>
     </PropertyGroup>
 
     <ItemGroup>
