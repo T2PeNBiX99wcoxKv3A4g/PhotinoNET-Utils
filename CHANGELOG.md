@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.56.0](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/compare/v0.55.4..v0.56.0) - 2026-12-25
+
+### ⛰️  Features
+
+- *(hosting)* Share scheme warm-up and direct data handler route - ([fa028a7](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/fa028a72fefc1d651a74ce2cfc6ea62bfe86dae1))
+- *(hosting)* Run release data routes in process through the scheme handler - ([6b9f0a9](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/6b9f0a97951b79df5b4bc32976b2e20c1de56a0e))
+
+### 🐛 Bug Fixes
+
+- *(hosting)* Answer RPC as the sending window - ([9bd34ca](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/9bd34ca70967de740dbbad8616eb76deb482350e))
+- *(hosting)* Route in-process data requests and match HTTP behavior - ([0109820](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/0109820fa3bf89ed7cfc62df0b12f2a98024c016))
+- *(hosting)* Match Kestrel request host and bodyless responses in process - ([f350046](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/f350046103fce383c21fa6cb96a954bdb3693a27))
+- *(hosting)* Keep data server reachable when its socket disappears - ([e0b2a62](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/e0b2a6225cd5ea34fee57f6c5c1612135e787abe))
+
+### Action
+
+- Update version and update `CHANGELOG.md` - ([b0312da](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/commit/b0312daccfdb1dd4b13f2e4c21631b6d76cb099c))
+
+
 ## [0.55.4](https://github.com/T2PeNBiX99wcoxKv3A4g/PhotinoNET-Utils/compare/v0.55.3..v0.55.4) - 2026-12-18
 
 ### ⚡ Performance
