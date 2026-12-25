@@ -40,6 +40,7 @@ public sealed class SchemeServer
     private readonly ConcurrentDictionary<string, (long Length, long Ticks, string ETag)> _etags = new(StringComparer.Ordinal);
     private PhotinoWindow? _window;
     private HttpClient? _data;
+    private StaticServer? _dataServer;
 
     private SchemeServer(IFileProvider files) => _files = files;
 
@@ -80,11 +81,21 @@ public sealed class SchemeServer
     /// </summary>
     public SchemeServer ForwardData(StaticServer server)
     {
-        if (server.SocketPath is { Length: > 0 } socket)
+        _dataServer = server;
+
+        if (server.SocketPath is not null)
         {
             var handler = new SocketsHttpHandler
             {
-                ConnectCallback = (_, token) => ConnectUnixSocket(socket, token)
+                // Read the path for every connection: if the socket was lost and replaced, the
+                // replacement has a different path.
+                ConnectCallback = (_, token) =>
+                {
+                    var socket = server.SocketPath;
+                    return socket is { Length: > 0 }
+                        ? ConnectUnixSocket(socket, token)
+                        : ValueTask.FromException<Stream>(new IOException("The data server has no socket."));
+                }
             };
 
             _data = new HttpClient(handler)
@@ -195,32 +206,7 @@ public sealed class SchemeServer
         {
             try
             {
-                using var request = new HttpRequestMessage(new HttpMethod(method), target);
-
-                if (payload.Length > 0)
-                    request.Content = new ReadOnlyMemoryContent(payload);
-
-                foreach (var line in (requestHeaders ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries))
-                {
-                    var colon = line.IndexOf(':');
-
-                    if (colon <= 0)
-                        continue;
-
-                    var name = line[..colon].Trim();
-
-                    if (name.Equals("Host", StringComparison.OrdinalIgnoreCase) ||
-                        name.Equals("Content-Length", StringComparison.OrdinalIgnoreCase) ||
-                        name.Equals("Connection", StringComparison.OrdinalIgnoreCase))
-                        continue;
-
-                    var value = line[(colon + 1)..].Trim();
-
-                    if (!request.Headers.TryAddWithoutValidation(name, value))
-                        request.Content?.Headers.TryAddWithoutValidation(name, value);
-                }
-
-                using var response = await _data!.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
+                using var response = await SendDataAsync(method, target, payload, requestHeaders);
 
                 if (!response.IsSuccessStatusCode)
                     Log.Warning("Scheme data request {Target} answered {Status}", target, (int)response.StatusCode);
@@ -252,6 +238,64 @@ public sealed class SchemeServer
         });
 
         return null;
+    }
+
+    /// <summary>
+    ///     Sends one data request, replacing a lost socket and retrying the request instead of
+    ///     letting the page stay on a broken transport until the app restarts.
+    /// </summary>
+    private async Task<HttpResponseMessage> SendDataAsync(string method, string target, byte[] payload,
+                                                          string requestHeaders)
+    {
+        const int attempts = 3;
+
+        for (var attempt = 0; ; attempt++)
+        {
+            using var request = BuildDataRequest(method, target, payload, requestHeaders);
+
+            try
+            {
+                return await _data!.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
+            }
+            catch (Exception ex) when (attempt + 1 < attempts && _dataServer is not null)
+            {
+                if (!await _dataServer.EnsureTransportAsync())
+                    throw;
+
+                Log.Warning("Data request {Target} failed; retrying ({Error})", target, ex.Message);
+            }
+        }
+    }
+
+    private static HttpRequestMessage BuildDataRequest(string method, string target, byte[] payload,
+                                                       string requestHeaders)
+    {
+        var request = new HttpRequestMessage(new HttpMethod(method), target);
+
+        if (payload.Length > 0)
+            request.Content = new ReadOnlyMemoryContent(payload);
+
+        foreach (var line in (requestHeaders ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var colon = line.IndexOf(':');
+
+            if (colon <= 0)
+                continue;
+
+            var name = line[..colon].Trim();
+
+            if (name.Equals("Host", StringComparison.OrdinalIgnoreCase) ||
+                name.Equals("Content-Length", StringComparison.OrdinalIgnoreCase) ||
+                name.Equals("Connection", StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            var value = line[(colon + 1)..].Trim();
+
+            if (!request.Headers.TryAddWithoutValidation(name, value))
+                request.Content?.Headers.TryAddWithoutValidation(name, value);
+        }
+
+        return request;
     }
 
     /// <summary>One file from the embedded copy or the folder that overrides it.</summary>

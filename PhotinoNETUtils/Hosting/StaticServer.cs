@@ -1,7 +1,10 @@
-using System.Runtime.Versioning;
+using System.Diagnostics;
+using System.Globalization;
 using System.Net.Sockets;
 using System.Reflection;
+using System.Runtime.Versioning;
 using System.Security.Cryptography;
+using System.Text;
 using JetBrains.Annotations;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -11,43 +14,68 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Logging;
 using PhotinoNetUtils.Utils;
+using Serilog;
 
 namespace PhotinoNetUtils.Hosting;
 
 /// <summary>
 ///     The local Kestrel instance that serves the built interface to a Photino web view. It listens
-///     on a Unix domain socket by default: a path in the user's temp folder instead of a port, so no
-///     TCP listener exists for another program to find, scan or firewall. A debug build asks for a
+///     on a Unix domain socket by default: a path in the app's own data folder instead of a port, so
+///     no TCP listener exists for another program to find, scan or firewall. A debug build asks for a
 ///     loopback port instead, because the Vite dev server forwards the data routes to it.
 /// </summary>
+/// <remarks>
+///     The socket lives outside the shared temp folder so a disk or temp cleaner cannot remove it
+///     while the app is hidden in the tray. Should the path still disappear, the next data request
+///     starts a replacement listener on a fresh socket instead of leaving the page permanently
+///     unable to load its data.
+/// </remarks>
 [PublicAPI]
 public sealed class StaticServer : IDisposable
 {
-    private readonly WebApplication _application;
-    private readonly bool _relativeDataUrl;
-    private readonly string _scheme;
+    private readonly Lock _gate = new();
+    private readonly LaunchOptions _options;
+    private readonly SemaphoreSlim _recovery = new(1, 1);
+    private WebApplication _application;
+    private Uri _address;
+    private string? _socketPath;
+    private bool _disposed;
 
-    private StaticServer(WebApplication application, Uri address, string token, string? socketPath,
-                         bool relativeDataUrl, string scheme)
+    private StaticServer(LaunchOptions options, string token, WebApplication application, Uri address,
+                         string? socketPath)
     {
-        _application = application;
-        Address = address;
+        _options = options;
         Token = token;
-        SocketPath = socketPath;
-        _relativeDataUrl = relativeDataUrl;
-        _scheme = scheme;
+        _application = application;
+        _address = address;
+        _socketPath = socketPath;
     }
 
     /// <summary>The address Kestrel bound, e.g. <c>http://127.0.0.1:54321</c>.</summary>
-    public Uri Address { get; }
+    public Uri Address
+    {
+        get
+        {
+            lock (_gate)
+                return _address;
+        }
+    }
 
     /// <summary>The address without a trailing slash, ready for composing page URLs.</summary>
     public string BaseUrl => Address.GetLeftPart(UriPartial.Authority);
 
     /// <summary>
-    ///     The Unix domain socket Kestrel listens on, or null when it fell back to a loopback port.
+    ///     The Unix domain socket Kestrel currently listens on, or null when it fell back to a
+    ///     loopback port. The path changes if a lost socket had to be replaced.
     /// </summary>
-    public string? SocketPath { get; }
+    public string? SocketPath
+    {
+        get
+        {
+            lock (_gate)
+                return _socketPath;
+        }
+    }
 
     /// <summary>
     ///     This run's secret. Routes registered by <c>map</c> live under <c>/data/&lt;token&gt;/</c>.
@@ -60,24 +88,58 @@ public sealed class StaticServer : IDisposable
     ///     The prefix the page uses for everything <c>map</c> registered. It is the app's own scheme,
     ///     an absolute loopback URL, or a path when <c>relativeDataUrl</c> was asked for.
     /// </summary>
-    public string DataUrl =>
-        SocketPath is not null ? $"{_scheme}://app/data" :
-        _relativeDataUrl ? $"/data/{Token}" :
-        $"{BaseUrl}/data/{Token}";
+    public string DataUrl
+    {
+        get
+        {
+            if (SocketPath is not null)
+                return $"{_options.Scheme}://app/data";
+
+            return _options.RelativeDataUrl ? $"/data/{Token}" : $"{BaseUrl}/data/{Token}";
+        }
+    }
 
     public void Dispose()
     {
-        _application.DisposeAsync().AsTask().GetAwaiter().GetResult();
+        lock (_gate)
+        {
+            if (_disposed)
+                return;
+        }
 
-        if (SocketPath is { Length: > 0 } socket)
-            Try.Run(() => File.Delete(socket));
+        _recovery.Wait();
+
+        try
+        {
+            WebApplication application;
+            string? socket;
+
+            lock (_gate)
+            {
+                if (_disposed)
+                    return;
+
+                _disposed = true;
+                application = _application;
+                socket = _socketPath;
+                _socketPath = null;
+            }
+
+            Try.Run(() => application.DisposeAsync().AsTask().GetAwaiter().GetResult());
+
+            if (socket is { Length: > 0 })
+                Try.Run(() => File.Delete(socket));
+        }
+        finally
+        {
+            _recovery.Release();
+        }
     }
 
     /// <summary>
     ///     Starts the server and waits until Kestrel is listening. The content root is a folder owned
     ///     by the app, so the server cannot drop a <c>wwwroot</c> next to the executable. Embedded
-    ///     files are read from <paramref name="assembly" /> under
-    ///     <paramref name="embeddedResourcePath" />.
+    ///     files are read from <paramref name="assembly" /> under <paramref name="embeddedResourcePath" />.
     /// </summary>
     /// <param name="contentRoot">Folder Kestrel may write to.</param>
     /// <param name="assembly">Assembly whose embedded files are served when no file is on disk.</param>
@@ -118,19 +180,122 @@ public sealed class StaticServer : IDisposable
         bool relativeDataUrl = false,
         string scheme = "yafm")
     {
-        var webRoot = Path.Combine(contentRoot, "wwwroot");
+        var options = new LaunchOptions(
+            Path.GetFullPath(contentRoot),
+            assembly,
+            embeddedResourcePath,
+            map,
+            allowedOrigins?.ToArray() ?? [],
+            useUnixSocket,
+            port,
+            relativeDataUrl,
+            scheme);
+        var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
+        var launched = Launch(options, token);
+
+        return new(options, token, launched.Application, launched.Address, launched.SocketPath);
+    }
+
+    /// <summary>
+    ///     Makes sure the socket transport can accept the next request, replacing the listener when
+    ///     its path disappeared. Returns false when the replacement could not be started.
+    /// </summary>
+    internal async Task<bool> EnsureTransportAsync(CancellationToken token = default)
+    {
+        if (IsTransportReady())
+            return true;
+
+        await _recovery.WaitAsync(token).ConfigureAwait(false);
+
+        try
+        {
+            WebApplication previous;
+            string? previousSocket;
+
+            lock (_gate)
+            {
+                if (_disposed)
+                    return false;
+
+                if (_socketPath is null || (File.Exists(_socketPath) && IsListening(_socketPath)))
+                    return true;
+
+                previous = _application;
+                previousSocket = _socketPath;
+            }
+
+            LaunchResult replacement;
+
+            try
+            {
+                replacement = Launch(_options, Token);
+            }
+            catch (Exception ex)
+            {
+                Log.Warning(ex, "Could not replace the lost data server socket at {Socket}", previousSocket);
+                return false;
+            }
+
+            lock (_gate)
+            {
+                if (_disposed)
+                {
+                    Try.Run(() => replacement.Application.DisposeAsync().AsTask().GetAwaiter().GetResult());
+                    return false;
+                }
+
+                _application = replacement.Application;
+                _address = replacement.Address;
+                _socketPath = replacement.SocketPath;
+            }
+
+            Try.Run(() => previous.DisposeAsync().AsTask().GetAwaiter().GetResult());
+
+            if (previousSocket is { Length: > 0 })
+                Try.Run(() => File.Delete(previousSocket));
+
+            Log.Warning("Data server socket {Old} disappeared; listening on {New}",
+                previousSocket ?? "(none)", replacement.SocketPath);
+
+            return true;
+        }
+        finally
+        {
+            _recovery.Release();
+        }
+    }
+
+    private bool IsTransportReady()
+    {
+        string? path;
+
+        lock (_gate)
+        {
+            if (_disposed)
+                return false;
+
+            path = _socketPath;
+        }
+
+        // A port-backed server keeps its listener; only a missing socket path needs a replacement.
+        return path is null || (File.Exists(path) && IsListening(path));
+    }
+
+    private static LaunchResult Launch(LaunchOptions options, string token)
+    {
+        var webRoot = Path.Combine(options.ContentRoot, "wwwroot");
         Directory.CreateDirectory(webRoot);
 
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions
         {
-            ContentRootPath = contentRoot,
+            ContentRootPath = options.ContentRoot,
             WebRootPath = webRoot
         });
 
         // Serilog owns the console; Kestrel's own startup chatter would only duplicate it.
         builder.Logging.ClearProviders();
 
-        var socketPath = useUnixSocket ? UnixSocketPath() : null;
+        var socketPath = options.UseUnixSocket ? UnixSocketPath(options.ContentRoot) : null;
 
         if (socketPath is { Length: > 0 })
         {
@@ -138,36 +303,32 @@ public sealed class StaticServer : IDisposable
             // but deleting it first makes a restart after an unclean exit work all the same.
             Try.Run(() => File.Delete(socketPath));
 
-            builder.WebHost.ConfigureKestrel(options => options.ListenUnixSocket(socketPath));
+            builder.WebHost.ConfigureKestrel(kestrel => kestrel.ListenUnixSocket(socketPath));
         }
         else
         {
             // A fixed port is what a dev server's proxy points at; 0 asks the OS for a free one and
             // the real one is read back after StartAsync below.
-            builder.WebHost.UseUrls($"http://127.0.0.1:{port?.ToString() ?? "0"}");
+            builder.WebHost.UseUrls($"http://127.0.0.1:{options.Port?.ToString() ?? "0"}");
         }
 
-        var origins = allowedOrigins?.ToArray() ?? [];
-
-        if (origins.Length > 0)
+        if (options.AllowedOrigins.Length > 0)
             builder.Services.AddCors();
 
         // Files on disk win, so a build can be overridden without touching the embedded copy.
         builder.Environment.WebRootFileProvider = new CompositeFileProvider(
             builder.Environment.WebRootFileProvider,
             new ManifestEmbeddedFileProvider(
-                assembly ?? Assembly.GetEntryAssembly() ?? Assembly.GetCallingAssembly(),
-                embeddedResourcePath));
+                options.Assembly ?? Assembly.GetEntryAssembly() ?? Assembly.GetCallingAssembly(),
+                options.EmbeddedResourcePath));
 
         var application = builder.Build();
 
-        if (origins.Length > 0)
+        if (options.AllowedOrigins.Length > 0)
             application.UseCors(policy => policy
-                .WithOrigins(origins)
+                .WithOrigins(options.AllowedOrigins)
                 .AllowAnyHeader()
                 .AllowAnyMethod());
-
-        var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
 
         application.UseDefaultFiles();
         application.UseStaticFiles(new StaticFileOptions
@@ -177,20 +338,25 @@ public sealed class StaticServer : IDisposable
 
         // After the static files, so a route and a file never fight over a name: the route wins where
         // it exists and everything else still falls through to the built interface.
-        map?.Invoke(application, token);
+        options.Map?.Invoke(application, token);
 
         try
         {
             application.StartAsync().GetAwaiter().GetResult();
         }
-        catch (IOException ex) when (port is not null)
+        catch (IOException ex) when (options.Port is not null)
         {
             // The usual cause is a second instance of the app, or another program on that port. The
             // bare socket error names neither, and a fixed port is the one a dev server points at.
             Try.Run(() => application.DisposeAsync().AsTask().GetAwaiter().GetResult());
 
             throw new InvalidOperationException(
-                $"Port {port} is already in use; another instance may be running.", ex);
+                $"Port {options.Port} is already in use; another instance may be running.", ex);
+        }
+        catch
+        {
+            Try.Run(() => application.DisposeAsync().AsTask().GetAwaiter().GetResult());
+            throw;
         }
 
         if (socketPath is { Length: > 0 })
@@ -206,11 +372,11 @@ public sealed class StaticServer : IDisposable
                 catch (Exception exception)
                 {
                     // The socket still works; only its mode stays whatever the umask produced.
-                    System.Diagnostics.Debug.WriteLine($"Could not restrict the socket mode: {exception.Message}");
+                    Debug.WriteLine($"Could not restrict the socket mode: {exception.Message}");
                 }
             }
 
-            return new(application, new Uri("http://localhost"), token, socketPath, relativeDataUrl, scheme);
+            return new(application, new Uri("http://localhost"), socketPath);
         }
 
         var address = application.Services.GetRequiredService<IServer>()
@@ -218,44 +384,93 @@ public sealed class StaticServer : IDisposable
             .Addresses.FirstOrDefault();
 
         if (address is null || !Uri.TryCreate(address, UriKind.Absolute, out var uri))
+        {
+            Try.Run(() => application.DisposeAsync().AsTask().GetAwaiter().GetResult());
             throw new InvalidOperationException("Kestrel did not report the address it bound.");
+        }
 
-        return new(application, uri, token, null, relativeDataUrl, scheme);
+        return new(application, uri, null);
     }
 
     /// <summary>Owner-only mode for the socket, which Windows does not have.</summary>
     [UnsupportedOSPlatform("windows")]
     private static void RestrictSocket(string path) =>
         File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite);
-    /// <summary>A short, unique socket path, or null when it would not fit in a socket address.</summary>
-    private static string? UnixSocketPath()
-    {
-        CleanAbandonedSockets();
-
-        var path = Path.Combine(
-            Path.GetTempPath(),
-            $"yafm-{Environment.ProcessId:x}-{Random.Shared.Next(0x1000, 0xffff):x}.sock");
-
-        // sun_path is 104 bytes on macOS and 108 on Linux; a longer path cannot be bound at all.
-        return path.Length <= 100 ? path : null;
-    }
 
     /// <summary>
-    ///     Removes socket files a killed process left behind. A file that still answers belongs to a
-    ///     running instance and is left alone; deleting it would take that instance's path away.
+    ///     A short, unique socket path in the app's own folder, or in temp only when the app path is
+    ///     too long, or null when neither fits a socket address.
     /// </summary>
-    private static void CleanAbandonedSockets()
+    private static string? UnixSocketPath(string contentRoot)
+    {
+        CleanAbandonedSockets(contentRoot);
+        CleanAbandonedSockets(Path.GetTempPath());
+
+        var name = $"yafm-{Environment.ProcessId:x}-{Random.Shared.Next(0x1000, 0xffff):x}.sock";
+        var owned = Path.Combine(contentRoot, name);
+
+        if (FitsSocketAddress(owned))
+            return owned;
+
+        var temporary = Path.Combine(Path.GetTempPath(), name);
+        return FitsSocketAddress(temporary) ? temporary : null;
+    }
+
+    private static bool FitsSocketAddress(string path) =>
+        Encoding.UTF8.GetByteCount(path) <= 100;
+
+    /// <summary>
+    ///     Removes socket files a killed process left behind. Only a path whose owning process is
+    ///     gone is removed: a probe that fails transiently must never take a live server's path away.
+    /// </summary>
+    private static void CleanAbandonedSockets(string directory)
     {
         Try.Run(() =>
         {
-            foreach (var candidate in Directory.EnumerateFiles(Path.GetTempPath(), "yafm-*.sock"))
+            if (!Directory.Exists(directory))
+                return;
+
+            foreach (var candidate in Directory.EnumerateFiles(directory, "yafm-*.sock"))
             {
-                if (IsListening(candidate))
+                if (IsProcessAlive(SocketOwnerPid(candidate)))
                     continue;
 
                 Try.Run(() => File.Delete(candidate));
             }
         });
+    }
+
+    private static int SocketOwnerPid(string path)
+    {
+        var name = Path.GetFileNameWithoutExtension(path);
+        var parts = name.Split('-');
+
+        return parts.Length == 3 &&
+               parts[0].Equals("yafm", StringComparison.Ordinal) &&
+               int.TryParse(parts[1], NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var pid)
+            ? pid
+            : 0;
+    }
+
+    private static bool IsProcessAlive(int pid)
+    {
+        if (pid <= 0)
+            return true;
+
+        try
+        {
+            using var process = Process.GetProcessById(pid);
+            return !process.HasExited;
+        }
+        catch (ArgumentException)
+        {
+            return false;
+        }
+        catch
+        {
+            // When in doubt, keep the file.
+            return true;
+        }
     }
 
     /// <summary>True when something is still accepting connections on that socket file.</summary>
@@ -273,4 +488,17 @@ public sealed class StaticServer : IDisposable
             return false;
         }
     }
+
+    private sealed record LaunchOptions(
+        string ContentRoot,
+        Assembly? Assembly,
+        string EmbeddedResourcePath,
+        Action<WebApplication, string>? Map,
+        string[] AllowedOrigins,
+        bool UseUnixSocket,
+        int? Port,
+        bool RelativeDataUrl,
+        string Scheme);
+
+    private readonly record struct LaunchResult(WebApplication Application, Uri Address, string? SocketPath);
 }
