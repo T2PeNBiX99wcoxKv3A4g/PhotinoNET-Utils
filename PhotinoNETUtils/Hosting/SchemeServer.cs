@@ -10,7 +10,9 @@ using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.FileProviders.Embedded;
 using Photino.NET;
+using PhotinoNetUtils.Extensions;
 using PhotinoNetUtils.Messaging;
+using PhotinoNetUtils.Utils;
 using Serilog;
 
 namespace PhotinoNetUtils.Hosting;
@@ -36,14 +38,20 @@ public sealed class SchemeServer
     private const long SpoolThreshold = 4 * 1024 * 1024;
 
     private readonly IFileProvider _files;
+    private readonly ManifestEmbeddedFileProvider? _embedded;
     private readonly FileExtensionContentTypeProvider _contentTypes = new();
     private readonly ConcurrentDictionary<string, (long Length, long Ticks, string ETag)> _etags = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, byte[]> _embeddedCache = new(StringComparer.OrdinalIgnoreCase);
     private PhotinoWindow? _window;
     private HttpClient? _data;
     private StaticServer? _dataServer;
     private bool _inProcess;
 
-    private SchemeServer(IFileProvider files) => _files = files;
+    private SchemeServer(IFileProvider files, ManifestEmbeddedFileProvider? embedded)
+    {
+        _files = files;
+        _embedded = embedded;
+    }
 
     /// <summary>
     ///     Builds a server for one scheme. A folder under <paramref name="contentRoot" /> wins over
@@ -61,11 +69,49 @@ public sealed class SchemeServer
             providers.Add(new PhysicalFileProvider(directory));
         }
 
-        providers.Add(new ManifestEmbeddedFileProvider(
+        var embedded = new ManifestEmbeddedFileProvider(
             assembly ?? Assembly.GetEntryAssembly() ?? Assembly.GetCallingAssembly(),
-            embeddedResourcePath));
+            embeddedResourcePath);
+        providers.Add(embedded);
 
-        return new SchemeServer(new CompositeFileProvider(providers));
+        return new SchemeServer(new CompositeFileProvider(providers), embedded);
+    }
+
+    /// <summary>
+    ///     Reads the small embedded interface into memory on a worker thread while the window is
+    ///     still being built, so the first request answers from the cache instead of opening
+    ///     assembly resources on the UI thread. A failure here only leaves the lazy per-request load.
+    /// </summary>
+    public void WarmUp() =>
+        _ = Task.Run(() => Try.Run(() => WarmEmbedded()).OnFailure(ex => Log.Debug(ex, "Could not warm up the interface")));
+
+    private void WarmEmbedded(string directory = "", int depth = 0)
+    {
+        if (_embedded is null || depth > 8)
+            return;
+
+        foreach (var entry in _embedded.GetDirectoryContents(directory))
+        {
+            var relative = directory.Length == 0 ? entry.Name : $"{directory}/{entry.Name}";
+
+            if (entry.IsDirectory)
+                WarmEmbedded(relative, depth + 1);
+            else if (entry.Exists)
+                EmbeddedBytes(relative, entry);
+        }
+    }
+
+    private byte[] EmbeddedBytes(string relative, IFileInfo file)
+    {
+        if (_embeddedCache.TryGetValue(relative, out var known))
+            return known;
+
+        using var stream = file.CreateReadStream();
+        using var memory = new MemoryStream(file.Length is > 0 and <= int.MaxValue ? (int)file.Length : 0);
+        stream.CopyTo(memory);
+        var bytes = memory.ToArray();
+
+        return _embeddedCache.GetOrAdd(relative, bytes);
     }
 
     /// <summary>The window the calls answer for. Set it before the page is loaded.</summary>
@@ -397,14 +443,15 @@ public sealed class SchemeServer
                 FilePath = physical
             };
 
+        var embedded = EmbeddedBytes(relative, file);
+
         // An embedded file this large is copied out once, so the native layer streams it too.
-        if (file.Length > SpoolThreshold)
+        if (embedded.Length > SpoolThreshold)
         {
             var spool = CreateSpool();
 
-            using (var input = file.CreateReadStream())
             using (var output = new FileStream(spool, FileMode.CreateNew, FileAccess.Write, FileShare.Read))
-                input.CopyTo(output);
+                output.Write(embedded);
 
             return new PhotinoResourceResponse
             {
@@ -416,7 +463,7 @@ public sealed class SchemeServer
         return new PhotinoResourceResponse
         {
             Headers = headers,
-            Body = file.CreateReadStream()
+            Body = new MemoryStream(embedded, writable: false)
         };
     }
 
@@ -431,8 +478,7 @@ public sealed class SchemeServer
         if (_etags.TryGetValue(relative, out var cached) && cached.Length == file.Length && cached.Ticks == ticks)
             return cached.ETag;
 
-        using var stream = file.CreateReadStream();
-        var hash = Convert.ToHexString(SHA256.HashData(stream))[..16].ToLowerInvariant();
+        var hash = Convert.ToHexString(SHA256.HashData(EmbeddedBytes(relative, file)))[..16].ToLowerInvariant();
         var etag = $"\"{hash}-{file.Length:x}\"";
         _etags[relative] = (file.Length, ticks, etag);
         return etag;
@@ -601,7 +647,16 @@ public sealed class SchemeServer
         return Path.Combine(directory, $"{Guid.NewGuid():N}.bin");
     }
 
-    private static PhotinoResourceResponse Error(int status, string reason) =>
+    /// <summary>Answers with a block of text and no cache.</summary>
+    public static PhotinoResourceResponse Text(string text, string contentType) =>
+        new()
+        {
+            Headers = $"Content-Type: {contentType}\r\nCache-Control: no-store",
+            Body = new MemoryStream(Encoding.UTF8.GetBytes(text))
+        };
+
+    /// <summary>A plain error answer the page can show as a failed call.</summary>
+    public static PhotinoResourceResponse Error(int status, string reason) =>
         new()
         {
             StatusCode = status,
