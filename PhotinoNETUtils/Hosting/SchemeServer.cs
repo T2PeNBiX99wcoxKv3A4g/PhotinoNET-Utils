@@ -196,7 +196,7 @@ public sealed class SchemeServer
             Log.Debug("scheme {Method} {Path}", method, uri.PathAndQuery);
 
             if (path.Equals("/rpc", StringComparison.Ordinal) || path.StartsWith("/rpc/", StringComparison.Ordinal))
-                return Call(requestId, method, body);
+                return Call(sender, requestId, method, body);
 
             if ((_inProcess || _data is not null) &&
                 (path.Equals("/data", StringComparison.Ordinal) ||
@@ -216,18 +216,19 @@ public sealed class SchemeServer
     ///     Starts the bridge on a worker thread and answers when it is done, so the page's thread is
     ///     free while a handler works.
     /// </summary>
-    private PhotinoResourceResponse? Call(ulong requestId, string method, ReadOnlyMemory<byte> body)
+    private PhotinoResourceResponse? Call(object sender, ulong requestId, string method, ReadOnlyMemory<byte> body)
     {
         if (!string.Equals(method, "POST", StringComparison.OrdinalIgnoreCase))
             return Error(405, "Method Not Allowed");
 
         var request = body.IsEmpty ? "{}" : Encoding.UTF8.GetString(body.Span);
+        var window = sender as PhotinoWindow ?? _window;
 
         _ = Task.Run(async () =>
         {
             try
             {
-                var reply = await NativeBridge.HandleAndReplyAsync(_window, request);
+                var reply = await NativeBridge.HandleAndReplyAsync(window, request);
 
                 Reply(requestId, new PhotinoResourceResponse
                 {
@@ -443,15 +444,14 @@ public sealed class SchemeServer
                 FilePath = physical
             };
 
-        var embedded = EmbeddedBytes(relative, file);
-
         // An embedded file this large is copied out once, so the native layer streams it too.
-        if (embedded.Length > SpoolThreshold)
+        if (file.Length > SpoolThreshold)
         {
             var spool = CreateSpool();
 
+            using (var input = file.CreateReadStream())
             using (var output = new FileStream(spool, FileMode.CreateNew, FileAccess.Write, FileShare.Read))
-                output.Write(embedded);
+                input.CopyTo(output);
 
             return new PhotinoResourceResponse
             {
@@ -459,6 +459,8 @@ public sealed class SchemeServer
                 FilePath = spool
             };
         }
+
+        var embedded = EmbeddedBytes(relative, file);
 
         return new PhotinoResourceResponse
         {
@@ -478,7 +480,18 @@ public sealed class SchemeServer
         if (_etags.TryGetValue(relative, out var cached) && cached.Length == file.Length && cached.Ticks == ticks)
             return cached.ETag;
 
-        var hash = Convert.ToHexString(SHA256.HashData(EmbeddedBytes(relative, file)))[..16].ToLowerInvariant();
+        string hash;
+
+        if (file.Length > SpoolThreshold)
+        {
+            using var stream = file.CreateReadStream();
+            hash = Convert.ToHexString(SHA256.HashData(stream))[..16].ToLowerInvariant();
+        }
+        else
+        {
+            hash = Convert.ToHexString(SHA256.HashData(EmbeddedBytes(relative, file)))[..16].ToLowerInvariant();
+        }
+
         var etag = $"\"{hash}-{file.Length:x}\"";
         _etags[relative] = (file.Length, ticks, etag);
         return etag;

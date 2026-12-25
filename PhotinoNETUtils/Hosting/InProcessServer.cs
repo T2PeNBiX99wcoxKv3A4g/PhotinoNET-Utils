@@ -84,14 +84,10 @@ internal sealed class InProcessServer : IServer
         features.Set<IHttpRequestFeature>(request);
         features.Set<IHttpResponseFeature>(response);
         features.Set<IHttpResponseBodyFeature>(responseBodyFeature);
+        features.Set<IServiceProvidersFeature>(new ServiceProvidersFeature { RequestServices = services });
 
         try
         {
-            var context = new DefaultHttpContext(features)
-            {
-                RequestServices = services
-            };
-
             await process(features);
         }
         catch
