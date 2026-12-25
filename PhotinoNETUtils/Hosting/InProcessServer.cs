@@ -57,6 +57,7 @@ internal sealed class InProcessServer : IServer
     {
         var process = _process ?? throw new InvalidOperationException("The in-process server is not started.");
         var headers = ReadRequestHeaders(requestHeaders);
+        headers["Host"] = "localhost";
 
         if (body.Length > 0)
             headers.ContentLength = body.Length;
@@ -75,7 +76,8 @@ internal sealed class InProcessServer : IServer
         };
         var response = new HttpResponseFeature();
         var responseBody = new MemoryStream();
-        var responseBodyFeature = new InProcessResponseBodyFeature(responseBody);
+        var suppressBody = string.Equals(method, "HEAD", StringComparison.OrdinalIgnoreCase);
+        var responseBodyFeature = new InProcessResponseBodyFeature(responseBody, suppressBody);
         var features = new FeatureCollection();
         features.Set<IHttpRequestFeature>(request);
         features.Set<IHttpResponseFeature>(response);
@@ -100,6 +102,20 @@ internal sealed class InProcessServer : IServer
 
         foreach (var header in response.Headers)
             responseHeaders.Append(header.Key).Append(": ").Append(header.Value.ToString()).Append("\r\n");
+
+        var noBody = suppressBody || response.StatusCode is StatusCodes.Status204NoContent
+            or StatusCodes.Status304NotModified;
+
+        if (noBody)
+        {
+            responseBody.Dispose();
+
+            return new PhotinoResourceResponse
+            {
+                StatusCode = response.StatusCode,
+                Headers = responseHeaders.ToString()
+            };
+        }
 
         if (responseBodyFeature.FilePath is { Length: > 0 } file)
         {

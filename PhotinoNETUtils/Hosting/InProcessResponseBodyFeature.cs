@@ -15,11 +15,14 @@ internal sealed class InProcessResponseBodyFeature : IHttpResponseBodyFeature
     private readonly MemoryStream _body;
     private readonly StreamResponseBodyFeature _inner;
 
-    public InProcessResponseBodyFeature(MemoryStream body)
+    public InProcessResponseBodyFeature(MemoryStream body, bool suppressBody = false)
     {
         _body = body;
-        _inner = new StreamResponseBodyFeature(body);
+        _inner = new StreamResponseBodyFeature(suppressBody ? Stream.Null : body);
+        SuppressBody = suppressBody;
     }
+
+    public bool SuppressBody { get; }
 
     public string? FilePath { get; private set; }
 
@@ -36,6 +39,9 @@ internal sealed class InProcessResponseBodyFeature : IHttpResponseBodyFeature
     public async Task SendFileAsync(string path, long offset, long? count,
                                     CancellationToken cancellationToken = default)
     {
+        if (SuppressBody)
+            return;
+
         if (offset == 0 && _body.Length == 0)
         {
             var file = new FileInfo(path);
