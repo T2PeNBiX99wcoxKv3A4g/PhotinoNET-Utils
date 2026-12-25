@@ -59,7 +59,10 @@ internal sealed class InProcessServer : IServer
         var headers = ReadRequestHeaders(requestHeaders);
         headers["Host"] = "localhost";
 
-        if (body.Length > 0)
+        if (body.Length > 0 ||
+            method.Equals("POST", StringComparison.OrdinalIgnoreCase) ||
+            method.Equals("PUT", StringComparison.OrdinalIgnoreCase) ||
+            method.Equals("PATCH", StringComparison.OrdinalIgnoreCase))
             headers.ContentLength = body.Length;
 
         var request = new HttpRequestFeature
@@ -75,9 +78,8 @@ internal sealed class InProcessServer : IServer
             Body = new MemoryStream(body, writable: false)
         };
         var response = new HttpResponseFeature();
-        var responseBody = new MemoryStream();
         var suppressBody = string.Equals(method, "HEAD", StringComparison.OrdinalIgnoreCase);
-        var responseBodyFeature = new InProcessResponseBodyFeature(responseBody, suppressBody);
+        var responseBodyFeature = new InProcessResponseBodyFeature(suppressBody);
         var features = new FeatureCollection();
         features.Set<IHttpRequestFeature>(request);
         features.Set<IHttpResponseFeature>(response);
@@ -94,21 +96,22 @@ internal sealed class InProcessServer : IServer
         }
         catch
         {
-            responseBody.Dispose();
+            responseBodyFeature.Abort();
             throw;
         }
 
         var responseHeaders = new StringBuilder();
 
         foreach (var header in response.Headers)
-            responseHeaders.Append(header.Key).Append(": ").Append(header.Value.ToString()).Append("\r\n");
+        foreach (var value in header.Value)
+            responseHeaders.Append(header.Key).Append(": ").Append(value).Append("\r\n");
 
         var noBody = suppressBody || response.StatusCode is StatusCodes.Status204NoContent
             or StatusCodes.Status304NotModified;
 
         if (noBody)
         {
-            responseBody.Dispose();
+            responseBodyFeature.Abort();
 
             return new PhotinoResourceResponse
             {
@@ -117,19 +120,18 @@ internal sealed class InProcessServer : IServer
             };
         }
 
-        if (responseBodyFeature.FilePath is { Length: > 0 } file)
-        {
-            responseBody.Dispose();
+        var (responseBody, file, length) = responseBodyFeature.Detach();
 
+        if (!response.Headers.ContainsKey("Content-Length"))
+            responseHeaders.Append("Content-Length: ").Append(length).Append("\r\n");
+
+        if (file is { Length: > 0 })
             return new PhotinoResourceResponse
             {
                 StatusCode = response.StatusCode,
                 Headers = responseHeaders.ToString(),
                 FilePath = file
             };
-        }
-
-        responseBody.Position = 0;
 
         return new PhotinoResourceResponse
         {
@@ -143,7 +145,11 @@ internal sealed class InProcessServer : IServer
     {
         var headers = new HeaderDictionary();
 
-        foreach (var line in (requestHeaders ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        // The Windows native side may join headers with literal \r\n characters instead of real
+        // line breaks; normalize both spellings before parsing.
+        var normalized = (requestHeaders ?? "").Replace("\\r\\n", "\r\n", StringComparison.Ordinal);
+
+        foreach (var line in normalized.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries))
         {
             var colon = line.IndexOf(':');
 
@@ -157,7 +163,11 @@ internal sealed class InProcessServer : IServer
                 name.Equals("Connection", StringComparison.OrdinalIgnoreCase))
                 continue;
 
-            headers[name] = line[(colon + 1)..].Trim();
+            var value = line[(colon + 1)..].Trim();
+
+            headers[name] = headers.TryGetValue(name, out var existing) && existing.Count > 0
+                ? $"{existing}, {value}"
+                : value;
         }
 
         return headers;

@@ -152,7 +152,9 @@ public sealed class SchemeServer
             if (path.Equals("/rpc", StringComparison.Ordinal) || path.StartsWith("/rpc/", StringComparison.Ordinal))
                 return Call(requestId, method, body);
 
-            if (_data is not null && path.StartsWith("/data/", StringComparison.Ordinal))
+            if ((_inProcess || _data is not null) &&
+                (path.Equals("/data", StringComparison.Ordinal) ||
+                 path.StartsWith("/data/", StringComparison.Ordinal)))
                 return Forward(requestId, method, uri, requestHeaders, body);
 
             return File(path, method, requestHeaders);
@@ -202,7 +204,10 @@ public sealed class SchemeServer
     private PhotinoResourceResponse? Forward(ulong requestId, string method, Uri uri, string requestHeaders,
                                              ReadOnlyMemory<byte> body)
     {
-        var target = uri.PathAndQuery["/data/".Length..];
+        var pathAndQuery = uri.PathAndQuery;
+        var target = pathAndQuery.StartsWith("/data/", StringComparison.Ordinal)
+            ? pathAndQuery["/data/".Length..]
+            : pathAndQuery.Length > "/data".Length ? pathAndQuery["/data".Length..] : "";
 
         // The request memory belongs to the caller; keep a private copy for the deferred send.
         var payload = body.ToArray();
@@ -291,7 +296,9 @@ public sealed class SchemeServer
         if (payload.Length > 0)
             request.Content = new ReadOnlyMemoryContent(payload);
 
-        foreach (var line in (requestHeaders ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        var normalized = (requestHeaders ?? "").Replace("\\r\\n", "\r\n", StringComparison.Ordinal);
+
+        foreach (var line in normalized.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries))
         {
             var colon = line.IndexOf(':');
 
@@ -474,7 +481,9 @@ public sealed class SchemeServer
 
     private static string Header(string? requestHeaders, string name)
     {
-        foreach (var line in (requestHeaders ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        var normalized = (requestHeaders ?? "").Replace("\\r\\n", "\r\n", StringComparison.Ordinal);
+
+        foreach (var line in normalized.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries))
         {
             var colon = line.IndexOf(':');
 
@@ -569,7 +578,7 @@ public sealed class SchemeServer
     ///     A new file for a spooled answer. Files from earlier runs are swept when the directory is
     ///     first used: the browser streams a spool only while its request is alive.
     /// </summary>
-    private static string CreateSpool()
+    internal static string CreateSpool()
     {
         var directory = Path.Combine(Path.GetTempPath(), "yafm-scheme");
         Directory.CreateDirectory(directory);

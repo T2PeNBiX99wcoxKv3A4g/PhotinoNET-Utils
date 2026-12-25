@@ -7,24 +7,26 @@ namespace PhotinoNetUtils.Hosting;
 /// <summary>
 ///     Captures the response body of an in-process request. A whole-file send is kept as a path so
 ///     the native layer streams it directly, matching the old Kestrel file response without copying
-///     the file into memory. Everything else is buffered in memory; partial file ranges still work
-///     through the stream fallback.
+///     the file into memory. Everything else spills to a temp file past 4 MiB; partial file ranges
+///     still work through the stream fallback.
 /// </summary>
 internal sealed class InProcessResponseBodyFeature : IHttpResponseBodyFeature
 {
-    private readonly MemoryStream _body;
+    private readonly InProcessBodyStream _body;
     private readonly StreamResponseBodyFeature _inner;
 
-    public InProcessResponseBodyFeature(MemoryStream body, bool suppressBody = false)
+    public InProcessResponseBodyFeature(bool suppressBody = false)
     {
-        _body = body;
-        _inner = new StreamResponseBodyFeature(suppressBody ? Stream.Null : body);
+        _body = new InProcessBodyStream();
+        _inner = new StreamResponseBodyFeature(suppressBody ? Stream.Null : _body);
         SuppressBody = suppressBody;
     }
 
     public bool SuppressBody { get; }
 
     public string? FilePath { get; private set; }
+
+    public long FileLength { get; private set; }
 
     public Stream Stream => _inner.Stream;
 
@@ -49,10 +51,33 @@ internal sealed class InProcessResponseBodyFeature : IHttpResponseBodyFeature
             if (file.Exists && (count is null || count == file.Length))
             {
                 FilePath = path;
+                FileLength = file.Length;
                 return;
             }
         }
 
         await _inner.SendFileAsync(path, offset, count, cancellationToken);
+    }
+
+    public void Abort() => _body.Dispose();
+
+    /// <summary>The buffered answer, either in memory or in a spool file.</summary>
+    public (MemoryStream? Body, string? FilePath, long Length) Detach()
+    {
+        if (FilePath is { Length: > 0 } path)
+        {
+            _body.Dispose();
+            return (null, path, FileLength);
+        }
+
+        if (SuppressBody)
+        {
+            _body.Dispose();
+            return (null, null, 0);
+        }
+
+        var (body, file) = _body.Detach();
+        var length = body?.Length ?? new FileInfo(file!).Length;
+        return (body, file, length);
     }
 }

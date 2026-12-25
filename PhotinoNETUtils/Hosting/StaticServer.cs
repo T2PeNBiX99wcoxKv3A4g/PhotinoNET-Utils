@@ -238,9 +238,10 @@ public sealed class StaticServer : IDisposable
         var server = _inProcess ?? throw new InvalidOperationException("This server is not in-process.");
 
         var absolute = Uri.UnescapeDataString(uri.AbsolutePath);
-        var relative = absolute.StartsWith("/data/", StringComparison.Ordinal)
-            ? absolute["/data/".Length..]
-            : absolute.TrimStart('/');
+        var relative = absolute.Equals("/data", StringComparison.Ordinal) ? ""
+            : absolute.StartsWith("/data/", StringComparison.Ordinal)
+                ? absolute["/data/".Length..]
+                : absolute.TrimStart('/');
         var path = $"/data/{Token}/{relative}";
 
         return server.SendAsync(_application.Services, method, path, uri.Query, requestHeaders, body);
