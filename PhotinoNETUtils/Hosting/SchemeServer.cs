@@ -41,6 +41,7 @@ public sealed class SchemeServer
     private PhotinoWindow? _window;
     private HttpClient? _data;
     private StaticServer? _dataServer;
+    private bool _inProcess;
 
     private SchemeServer(IFileProvider files) => _files = files;
 
@@ -82,6 +83,10 @@ public sealed class SchemeServer
     public SchemeServer ForwardData(StaticServer server)
     {
         _dataServer = server;
+        _inProcess = server.InProcess;
+
+        if (_inProcess)
+            return this;
 
         if (server.SocketPath is not null)
         {
@@ -206,6 +211,17 @@ public sealed class SchemeServer
         {
             try
             {
+                if (_inProcess)
+                {
+                    var answer = await _dataServer!.HandleDataAsync(method, uri, requestHeaders ?? "", payload);
+
+                    if (answer.StatusCode >= 400)
+                        Log.Warning("Scheme data request {Target} answered {Status}", target, answer.StatusCode);
+
+                    Reply(requestId, answer);
+                    return;
+                }
+
                 using var response = await SendDataAsync(method, target, payload, requestHeaders);
 
                 if (!response.IsSuccessStatusCode)
@@ -233,7 +249,7 @@ public sealed class SchemeServer
             catch (Exception ex)
             {
                 Log.Warning(ex, "Scheme data request for {Path} failed", target);
-                Reply(requestId, Error(502, "Bad Gateway"));
+                Reply(requestId, _inProcess ? Error(500, "Internal Server Error") : Error(502, "Bad Gateway"));
             }
         });
 

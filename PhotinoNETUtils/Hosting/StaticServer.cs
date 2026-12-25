@@ -13,42 +13,41 @@ using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Logging;
+using Photino.NET;
 using PhotinoNetUtils.Utils;
 using Serilog;
 
 namespace PhotinoNetUtils.Hosting;
 
 /// <summary>
-///     The local Kestrel instance that serves the built interface to a Photino web view. It listens
-///     on a Unix domain socket by default: a path in the app's own data folder instead of a port, so
-///     no TCP listener exists for another program to find, scan or firewall. A debug build asks for a
-///     loopback port instead, because the Vite dev server forwards the data routes to it.
+///     Hosts the app's data routes and embedded interface for a Photino web view. A release app
+///     should use <see cref="StartInProcess" />: the scheme handler calls the route pipeline in the
+///     same process, so there is no socket, port or Kestrel listener. A debug build uses
+///     <see cref="Start" /> with a loopback port, because the Vite dev server forwards the data
+///     routes to it. The Unix socket mode of <see cref="Start" /> remains for existing apps and keeps
+///     the socket in the app's own folder with replacement if its path disappears.
 /// </summary>
-/// <remarks>
-///     The socket lives outside the shared temp folder so a disk or temp cleaner cannot remove it
-///     while the app is hidden in the tray. Should the path still disappear, the next data request
-///     starts a replacement listener on a fresh socket instead of leaving the page permanently
-///     unable to load its data.
-/// </remarks>
 [PublicAPI]
 public sealed class StaticServer : IDisposable
 {
     private readonly Lock _gate = new();
     private readonly LaunchOptions _options;
     private readonly SemaphoreSlim _recovery = new(1, 1);
+    private readonly InProcessServer? _inProcess;
     private WebApplication _application;
     private Uri _address;
     private string? _socketPath;
     private bool _disposed;
 
     private StaticServer(LaunchOptions options, string token, WebApplication application, Uri address,
-                         string? socketPath)
+                         string? socketPath, InProcessServer? inProcess)
     {
         _options = options;
         Token = token;
         _application = application;
         _address = address;
         _socketPath = socketPath;
+        _inProcess = inProcess;
     }
 
     /// <summary>The address Kestrel bound, e.g. <c>http://127.0.0.1:54321</c>.</summary>
@@ -60,6 +59,9 @@ public sealed class StaticServer : IDisposable
                 return _address;
         }
     }
+
+    /// <summary>Whether the routes answer without a network listener, through the scheme handler.</summary>
+    public bool InProcess => _inProcess is not null;
 
     /// <summary>The address without a trailing slash, ready for composing page URLs.</summary>
     public string BaseUrl => Address.GetLeftPart(UriPartial.Authority);
@@ -92,7 +94,7 @@ public sealed class StaticServer : IDisposable
     {
         get
         {
-            if (SocketPath is not null)
+            if (InProcess || SocketPath is not null)
                 return $"{_options.Scheme}://app/data";
 
             return _options.RelativeDataUrl ? $"/data/{Token}" : $"{BaseUrl}/data/{Token}";
@@ -180,20 +182,68 @@ public sealed class StaticServer : IDisposable
         bool relativeDataUrl = false,
         string scheme = "yafm")
     {
+        return Create(contentRoot, assembly, embeddedResourcePath, map, allowedOrigins?.ToArray() ?? [],
+            useUnixSocket, port, relativeDataUrl, scheme, false);
+    }
+
+    /// <summary>
+    ///     Starts the route pipeline without binding a socket or port. The release interface reaches
+    ///     it through <see cref="SchemeServer" /> on the app's own scheme, and the scheme handler
+    ///     answers in this same process. Nothing listens on the network.
+    /// </summary>
+    /// <param name="contentRoot">Folder the app owns; the embedded interface and routes use it.</param>
+    /// <param name="assembly">Assembly whose embedded interface is served.</param>
+    /// <param name="embeddedResourcePath">Prefix of those embedded files.</param>
+    /// <param name="map">Registers the app's routes under <c>/data/&lt;token&gt;/…</c>.</param>
+    /// <param name="scheme">The app scheme the page is served from.</param>
+    public static StaticServer StartInProcess(
+        string contentRoot,
+        Assembly? assembly = null,
+        string embeddedResourcePath = "Resources/wwwroot",
+        Action<WebApplication, string>? map = null,
+        string scheme = "yafm") =>
+        Create(contentRoot, assembly, embeddedResourcePath, map, [], false, null, false, scheme, true);
+
+    private static StaticServer Create(string contentRoot, Assembly? assembly, string embeddedResourcePath,
+                                       Action<WebApplication, string>? map, string[] allowedOrigins,
+                                       bool useUnixSocket, int? port, bool relativeDataUrl, string scheme,
+                                       bool inProcess)
+    {
         var options = new LaunchOptions(
             Path.GetFullPath(contentRoot),
             assembly,
             embeddedResourcePath,
             map,
-            allowedOrigins?.ToArray() ?? [],
+            allowedOrigins,
             useUnixSocket,
             port,
             relativeDataUrl,
-            scheme);
+            scheme,
+            inProcess);
         var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
         var launched = Launch(options, token);
 
-        return new(options, token, launched.Application, launched.Address, launched.SocketPath);
+        return new(options, token, launched.Application, launched.Address, launched.SocketPath,
+            launched.InProcess);
+    }
+
+    /// <summary>
+    ///     Answers one <c>/data</c> request through the in-process ASP.NET pipeline. The scheme
+    ///     handler's page-facing path has no token, so it is rewritten to the route map's token path
+    ///     just as the debug Kestrel server would see it.
+    /// </summary>
+    internal Task<PhotinoResourceResponse> HandleDataAsync(string method, Uri uri, string requestHeaders,
+                                                           byte[] body)
+    {
+        var server = _inProcess ?? throw new InvalidOperationException("This server is not in-process.");
+
+        var absolute = Uri.UnescapeDataString(uri.AbsolutePath);
+        var relative = absolute.StartsWith("/data/", StringComparison.Ordinal)
+            ? absolute["/data/".Length..]
+            : absolute.TrimStart('/');
+        var path = $"/data/{Token}/{relative}";
+
+        return server.SendAsync(_application.Services, method, path, uri.Query, requestHeaders, body);
     }
 
     /// <summary>
@@ -295,21 +345,32 @@ public sealed class StaticServer : IDisposable
         // Serilog owns the console; Kestrel's own startup chatter would only duplicate it.
         builder.Logging.ClearProviders();
 
-        var socketPath = options.UseUnixSocket ? UnixSocketPath(options.ContentRoot) : null;
+        var inProcess = options.InProcess ? new InProcessServer() : null;
+        string? socketPath = null;
 
-        if (socketPath is { Length: > 0 })
+        if (inProcess is not null)
         {
-            // A socket file left behind by a crash cannot be bound again; the name is unique per run,
-            // but deleting it first makes a restart after an unclean exit work all the same.
-            Try.Run(() => File.Delete(socketPath));
-
-            builder.WebHost.ConfigureKestrel(kestrel => kestrel.ListenUnixSocket(socketPath));
+            // The scheme handler executes the pipeline directly; no listener is bound at all.
+            builder.WebHost.UseServer(inProcess);
         }
         else
         {
-            // A fixed port is what a dev server's proxy points at; 0 asks the OS for a free one and
-            // the real one is read back after StartAsync below.
-            builder.WebHost.UseUrls($"http://127.0.0.1:{options.Port?.ToString() ?? "0"}");
+            socketPath = options.UseUnixSocket ? UnixSocketPath(options.ContentRoot) : null;
+
+            if (socketPath is { Length: > 0 })
+            {
+                // A socket file left behind by a crash cannot be bound again; the name is unique per
+                // run, but deleting it first makes a restart after an unclean exit work all the same.
+                Try.Run(() => File.Delete(socketPath));
+
+                builder.WebHost.ConfigureKestrel(kestrel => kestrel.ListenUnixSocket(socketPath));
+            }
+            else
+            {
+                // A fixed port is what a dev server's proxy points at; 0 asks the OS for a free one
+                // and the real one is read back after StartAsync below.
+                builder.WebHost.UseUrls($"http://127.0.0.1:{options.Port?.ToString() ?? "0"}");
+            }
         }
 
         if (options.AllowedOrigins.Length > 0)
@@ -359,6 +420,9 @@ public sealed class StaticServer : IDisposable
             throw;
         }
 
+        if (inProcess is not null)
+            return new(application, new Uri("http://localhost"), null, inProcess);
+
         if (socketPath is { Length: > 0 })
         {
             // The socket is created with the process umask; make it owner-only where the platform has
@@ -376,7 +440,7 @@ public sealed class StaticServer : IDisposable
                 }
             }
 
-            return new(application, new Uri("http://localhost"), socketPath);
+            return new(application, new Uri("http://localhost"), socketPath, null);
         }
 
         var address = application.Services.GetRequiredService<IServer>()
@@ -389,7 +453,7 @@ public sealed class StaticServer : IDisposable
             throw new InvalidOperationException("Kestrel did not report the address it bound.");
         }
 
-        return new(application, uri, null);
+        return new(application, uri, null, null);
     }
 
     /// <summary>Owner-only mode for the socket, which Windows does not have.</summary>
@@ -498,7 +562,9 @@ public sealed class StaticServer : IDisposable
         bool UseUnixSocket,
         int? Port,
         bool RelativeDataUrl,
-        string Scheme);
+        string Scheme,
+        bool InProcess);
 
-    private readonly record struct LaunchResult(WebApplication Application, Uri Address, string? SocketPath);
+    private readonly record struct LaunchResult(WebApplication Application, Uri Address, string? SocketPath,
+                                                InProcessServer? InProcess);
 }
